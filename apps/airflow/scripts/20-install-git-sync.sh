@@ -158,6 +158,9 @@ get_shared_volume_spec() {
         secret:
           secretName: '${GIT_SYNC_SSH_SECRET_NAME}'
           defaultMode: 0400'
+  elif [[ "${GIT_SYNC_HTTPS_ENABLED:-false}" == "true" ]]; then
+    # HTTPS credentials are injected via env vars from secret, no volume needed
+    auth_volume=''
   fi
 
   cat <<EOF
@@ -389,6 +392,23 @@ main() {
   echo ""
 
   load_env
+
+  # Auto-detect authentication method if not explicitly set
+  if [[ -z "${GIT_SYNC_SSH_ENABLED:-}" ]] && [[ -z "${GIT_SYNC_HTTPS_ENABLED:-}" ]]; then
+    # Check if HTTPS credentials secret exists
+    if kubectl -n "$AIRFLOW_NAMESPACE" get secret "${GIT_SYNC_CREDS_SECRET_NAME}" &>/dev/null; then
+      export GIT_SYNC_HTTPS_ENABLED=true
+      print_info "Auto-detected HTTPS token authentication (credentials secret found)"
+    # Check if SSH secret exists
+    elif kubectl -n "$AIRFLOW_NAMESPACE" get secret "${GIT_SYNC_SSH_SECRET_NAME}" &>/dev/null; then
+      export GIT_SYNC_SSH_ENABLED=true
+      print_info "Auto-detected SSH authentication (SSH secret found)"
+    else
+      print_info "No authentication secrets found - using public repository mode"
+    fi
+    echo ""
+  fi
+
   check_prep_completed
 
   install_git_sync

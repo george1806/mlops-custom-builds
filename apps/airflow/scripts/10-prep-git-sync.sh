@@ -294,7 +294,20 @@ main() {
   check_namespace
   check_airflow_deployments
 
-  # Create secrets
+  # Auto-detect authentication method if not explicitly set
+  if [[ -z "${GIT_SYNC_SSH_ENABLED:-}" ]] && [[ -z "${GIT_SYNC_HTTPS_ENABLED:-}" ]]; then
+    if [[ -n "${GIT_SYNC_SSH_KEY_PATH:-}" ]] && [[ -f "${GIT_SYNC_SSH_KEY_PATH}" ]]; then
+      export GIT_SYNC_SSH_ENABLED=true
+      print_info "Auto-detected SSH authentication (key file found)"
+    elif [[ -n "${GIT_SYNC_USERNAME:-}" ]] && [[ -n "${GIT_SYNC_PASSWORD:-}" ]]; then
+      export GIT_SYNC_HTTPS_ENABLED=true
+      print_info "Auto-detected HTTPS token authentication (credentials found)"
+    else
+      print_info "No authentication configured - using public repository mode"
+    fi
+  fi
+
+  # Create secrets based on authentication method
   if [[ "${GIT_SYNC_SSH_ENABLED:-false}" == "true" ]]; then
     create_ssh_secret
   elif [[ "${GIT_SYNC_HTTPS_ENABLED:-false}" == "true" ]]; then
