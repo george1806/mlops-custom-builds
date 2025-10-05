@@ -7,6 +7,19 @@
 
 set -euo pipefail
 
+# Load environment
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${APP_DIR}/.env.local"
+
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  source "$ENV_FILE"
+  set +a
+fi
+
+NAMESPACE="${AIRFLOW_NAMESPACE:-airflow}"
+RELEASE="${AIRFLOW_RELEASE:-airflow}"
+
 # Colors
 GREEN='\033[0;32m'
 RED='\033[0;31m'
@@ -115,13 +128,16 @@ check_component() {
 check_secrets() {
   print_header "Checking Secrets"
 
-  if kubectl -n "$NAMESPACE" get secret airflow-git-ssh-key &>/dev/null; then
-    print_success "SSH key secret exists"
-  elif kubectl -n "$NAMESPACE" get secret airflow-git-credentials &>/dev/null; then
-    print_success "HTTPS credentials secret exists"
+  local ssh_secret="${GIT_SYNC_SSH_SECRET_NAME:-${RELEASE}-git-ssh-key}"
+  local https_secret="${GIT_SYNC_CREDS_SECRET_NAME:-${RELEASE}-git-credentials}"
+
+  if kubectl -n "$NAMESPACE" get secret "$ssh_secret" &>/dev/null; then
+    print_success "SSH key secret exists: $ssh_secret"
+  elif kubectl -n "$NAMESPACE" get secret "$https_secret" &>/dev/null; then
+    print_success "HTTPS credentials secret exists: $https_secret"
   else
     print_error "No authentication secrets found"
-    print_info "Expected: airflow-git-ssh-key or airflow-git-credentials"
+    print_info "Expected: $ssh_secret or $https_secret"
     return 1
   fi
 }
@@ -158,10 +174,10 @@ show_summary() {
   echo "  kubectl -n $NAMESPACE logs -l component=scheduler -c git-sync -f"
   echo ""
   echo "  # List DAG files:"
-  echo "  kubectl -n $NAMESPACE exec deploy/airflow-scheduler -- ls -la /opt/airflow/dags/"
+  echo "  kubectl -n $NAMESPACE exec deploy/${RELEASE}-scheduler -- ls -la /opt/airflow/dags/"
   echo ""
   echo "  # Check git-sync status:"
-  echo "  kubectl -n $NAMESPACE exec deploy/airflow-scheduler -c git-sync -- ls -la /git/"
+  echo "  kubectl -n $NAMESPACE exec deploy/${RELEASE}-scheduler -c git-sync -- ls -la /git/"
 }
 
 main() {
@@ -171,10 +187,10 @@ main() {
   check_secrets
 
   local components=(
-    "scheduler:airflow-scheduler"
-    "worker:airflow-worker"
-    "dag-processor:airflow-dag-processor"
-    "webserver:airflow-webserver"
+    "scheduler:${RELEASE}-scheduler"
+    "worker:${RELEASE}-worker"
+    "dag-processor:${RELEASE}-dag-processor"
+    "api-server:${RELEASE}-api-server"
   )
 
   local failed=0

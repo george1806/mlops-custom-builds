@@ -197,7 +197,7 @@ remove_git_sync() {
   print_header "Removing Git-Sync from Airflow Deployments"
 
   # Define components to check
-  local deployments=("airflow-scheduler" "airflow-worker" "airflow-dag-processor" "airflow-api-server")
+  local deployments=("${AIRFLOW_RELEASE}-scheduler" "${AIRFLOW_RELEASE}-worker" "${AIRFLOW_RELEASE}-dag-processor" "${AIRFLOW_RELEASE}-api-server")
 
   # Track deployments that had git-sync removed
   REMOVED_DEPLOYMENTS=()

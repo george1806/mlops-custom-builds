@@ -244,7 +244,7 @@ check_namespace() {
 check_airflow_deployments() {
   print_header "Checking Airflow Deployments"
 
-  local deployments=("airflow-scheduler" "airflow-worker" "airflow-dag-processor" "airflow-api-server")
+  local deployments=("${AIRFLOW_RELEASE}-scheduler" "${AIRFLOW_RELEASE}-worker" "${AIRFLOW_RELEASE}-dag-processor" "${AIRFLOW_RELEASE}-api-server")
   local found=0
 
   for deployment in "${deployments[@]}"; do

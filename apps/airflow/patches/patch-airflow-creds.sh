@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-NS=airflow-cv
+NS=airflow
 SECRET=harbor-creds
 
 echo "👉 Patching Deployments in $NS"

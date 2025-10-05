@@ -7,7 +7,7 @@ ENV_FILE="${APP_DIR}/.env.local"
 [[ -f "$ENV_FILE" ]] || { echo "❌ Missing .env.local"; exit 1; }
 set -a; source "$ENV_FILE"; set +a
 
-JOB_NAME="airflow-migrate-database"
+JOB_NAME="${AIRFLOW_RELEASE}-migrate-database"
 NAMESPACE="$AIRFLOW_NAMESPACE"
 
 echo "⚙️ Checking Airflow DB migrations in namespace $NAMESPACE..."
