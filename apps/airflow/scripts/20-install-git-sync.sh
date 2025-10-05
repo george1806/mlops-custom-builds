@@ -48,6 +48,10 @@ load_env() {
   set -a
   source "$ENV_FILE"
   set +a
+
+  # Set defaults for secret names if not set
+  export GIT_SYNC_SSH_SECRET_NAME="${GIT_SYNC_SSH_SECRET_NAME:-${AIRFLOW_RELEASE}-git-ssh-key}"
+  export GIT_SYNC_CREDS_SECRET_NAME="${GIT_SYNC_CREDS_SECRET_NAME:-${AIRFLOW_RELEASE}-git-credentials}"
 }
 
 
