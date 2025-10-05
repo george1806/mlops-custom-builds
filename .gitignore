@@ -4,3 +4,4 @@ apps/*/charts/*
 apps/*/certs/*
 .tempz.md
 .claude/utils/.env.local
+utils/.env.local
