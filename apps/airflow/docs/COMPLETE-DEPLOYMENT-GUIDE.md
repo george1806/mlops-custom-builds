@@ -1018,47 +1018,70 @@ Choose your Git provider:
 
 **Step 2: Update `.env.local`**
 
+**Token-Only Mode (RECOMMENDED - simplest):**
+
+Just set the token, no username needed:
+
 ```bash
 # Repository URL (HTTPS format)
 GIT_SYNC_REPO=https://github.com/your-org/your-private-dags-repo.git
 GIT_SYNC_BRANCH=main
 GIT_SYNC_SUBPATH=dags
 
-# Authentication with Personal Access Token
-# For GitHub/GitLab: use "git" as username
+# Token-only authentication (username defaults to token)
+GIT_SYNC_PASSWORD=ghp_your_github_personal_access_token_here
+```
+
+**Token + Username Mode (if your Git provider requires it):**
+
+```bash
+# Repository URL
+GIT_SYNC_REPO=https://github.com/your-org/your-private-dags-repo.git
+GIT_SYNC_BRANCH=main
+GIT_SYNC_SUBPATH=dags
+
+# Token with explicit username
 GIT_SYNC_USERNAME=git
 GIT_SYNC_PASSWORD=ghp_your_github_personal_access_token_here
-
-# Alternative: For some providers, use your actual username
-# GIT_SYNC_USERNAME=your-actual-username
-# GIT_SYNC_PASSWORD=your-personal-access-token
 ```
 
 **Examples for Different Providers:**
 
 ```bash
-# GitHub (public or private repo)
+# ========================================
+# GitHub - Token-Only (RECOMMENDED)
+# ========================================
 GIT_SYNC_REPO=https://github.com/my-company/airflow-dags.git
-GIT_SYNC_USERNAME=git
 GIT_SYNC_PASSWORD=ghp_1234567890abcdefghijklmnopqrstuvwxyz
 
-# GitLab (private repo)
+# ========================================
+# GitLab - Token-Only (RECOMMENDED)
+# ========================================
 GIT_SYNC_REPO=https://gitlab.com/my-company/airflow-dags.git
-GIT_SYNC_USERNAME=oauth2
 GIT_SYNC_PASSWORD=glpat-xxxxxxxxxxxxxxxxxxxx
 
-# Gitea/Gogs (self-hosted)
+# ========================================
+# Gitea/Gogs - Token-Only
+# ========================================
 GIT_SYNC_REPO=https://git.my-company.com/airflow/dags.git
-GIT_SYNC_USERNAME=my-username
 GIT_SYNC_PASSWORD=abc123token456def789
+
+# ========================================
+# Alternative: Token + Username (if required)
+# ========================================
+GIT_SYNC_REPO=https://your-git-server.com/repo.git
+GIT_SYNC_USERNAME=my-username
+GIT_SYNC_PASSWORD=my-token
 ```
 
 **Step 3: Auto-Detection**
 
 The preparation script automatically detects your authentication method:
-- ✅ If `GIT_SYNC_USERNAME` and `GIT_SYNC_PASSWORD` are set → **HTTPS Token Auth**
+- ✅ If `GIT_SYNC_PASSWORD` is set (with or without username) → **HTTPS Token Auth**
 - ✅ If `GIT_SYNC_SSH_KEY_PATH` points to a file → **SSH Key Auth**
 - ✅ If neither is set → **Public Repository (no auth)**
+
+**Token-only mode**: If only `GIT_SYNC_PASSWORD` is provided, the token is used as both username and password (works with GitHub, GitLab, and most providers).
 
 No manual configuration of `GIT_SYNC_*_ENABLED` flags needed!
 

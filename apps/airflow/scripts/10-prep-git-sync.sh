@@ -181,9 +181,19 @@ create_https_secret() {
 
   print_header "Creating HTTPS Credentials Secret"
 
-  if [[ -z "${GIT_SYNC_USERNAME:-}" ]]; then
-    print_error "GIT_SYNC_USERNAME is required for HTTPS authentication"
+  # Check if password/token is provided
+  if [[ -z "${GIT_SYNC_PASSWORD:-}" ]]; then
+    print_error "GIT_SYNC_PASSWORD (Personal Access Token) is required for HTTPS authentication"
     return 1
+  fi
+
+  # Default username to token if not provided (token-only mode)
+  local username="${GIT_SYNC_USERNAME:-${GIT_SYNC_PASSWORD}}"
+
+  if [[ -z "${GIT_SYNC_USERNAME:-}" ]]; then
+    print_info "Using token-only authentication (username defaults to token)"
+  else
+    print_info "Using token with username: ${GIT_SYNC_USERNAME}"
   fi
 
   # Delete existing secret if it exists
@@ -191,8 +201,8 @@ create_https_secret() {
 
   # Create new secret
   kubectl -n "$AIRFLOW_NAMESPACE" create secret generic "$GIT_SYNC_CREDS_SECRET_NAME" \
-    --from-literal=username="${GIT_SYNC_USERNAME}" \
-    --from-literal=password="${GIT_SYNC_PASSWORD:-}"
+    --from-literal=username="${username}" \
+    --from-literal=password="${GIT_SYNC_PASSWORD}"
 
   print_success "HTTPS credentials secret created: $GIT_SYNC_CREDS_SECRET_NAME"
   echo ""
@@ -299,9 +309,14 @@ main() {
     if [[ -n "${GIT_SYNC_SSH_KEY_PATH:-}" ]] && [[ -f "${GIT_SYNC_SSH_KEY_PATH}" ]]; then
       export GIT_SYNC_SSH_ENABLED=true
       print_info "Auto-detected SSH authentication (key file found)"
-    elif [[ -n "${GIT_SYNC_USERNAME:-}" ]] && [[ -n "${GIT_SYNC_PASSWORD:-}" ]]; then
+    elif [[ -n "${GIT_SYNC_PASSWORD:-}" ]]; then
+      # Token authentication: only PASSWORD is required, USERNAME is optional
       export GIT_SYNC_HTTPS_ENABLED=true
-      print_info "Auto-detected HTTPS token authentication (credentials found)"
+      if [[ -n "${GIT_SYNC_USERNAME:-}" ]]; then
+        print_info "Auto-detected HTTPS token authentication (token + username)"
+      else
+        print_info "Auto-detected HTTPS token authentication (token-only mode)"
+      fi
     else
       print_info "No authentication configured - using public repository mode"
     fi
