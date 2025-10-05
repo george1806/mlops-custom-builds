@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-NS=airflow-cv
-RELEASE=airflow-cv
+NS=airflow
+RELEASE=airflow
 
 echo "👉 Uninstalling Helm release"
 helm uninstall $RELEASE -n $NS || true

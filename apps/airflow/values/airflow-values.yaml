@@ -24,6 +24,7 @@ airflowVersion: 3.0.2
 config:
   core:
     auth_manager: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    dags_folder: /opt/airflow/dags/dags/dags
   fab:
     config_file: /opt/airflow/webserver_config.py
   webserver:
@@ -76,7 +77,7 @@ ingress:
     enabled: false
   apiServer:
     enabled: true
-    ingressClassName: traefik-dev
+    ingressClassName: traefik
     path: "/"
     pathType: "Prefix"
     hosts:

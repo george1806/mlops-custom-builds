@@ -35,7 +35,7 @@ check_tls_secret() {
 
 ensure_webserver_secret() {
   # Remove any existing secret to let Helm manage it
-  kubectl -n "$AIRFLOW_NAMESPACE" delete secret airflow-webserver-secret-key --ignore-not-found
+  kubectl -n "$AIRFLOW_NAMESPACE" delete secret ${AIRFLOW_RELEASE}-webserver-secret-key --ignore-not-found
   echo "✅ Webserver secret will be managed by Helm"
 }
 
@@ -83,9 +83,9 @@ init_fab_auth() {
 
 wait_for_deployment() {
   echo "⏳ Waiting for Airflow deployment to be ready..."
-  kubectl wait --for=condition=available --timeout=600s deployment/airflow-cv-scheduler -n "$AIRFLOW_NAMESPACE" || true
-  kubectl wait --for=condition=available --timeout=600s deployment/airflow-cv-api-server -n "$AIRFLOW_NAMESPACE" || true
-  kubectl wait --for=condition=available --timeout=600s deployment/airflow-cv-dag-processor -n "$AIRFLOW_NAMESPACE" || true
+  kubectl wait --for=condition=available --timeout=600s deployment/${AIRFLOW_RELEASE}-scheduler -n "$AIRFLOW_NAMESPACE" || true
+  kubectl wait --for=condition=available --timeout=600s deployment/${AIRFLOW_RELEASE}-api-server -n "$AIRFLOW_NAMESPACE" || true
+  kubectl wait --for=condition=available --timeout=600s deployment/${AIRFLOW_RELEASE}-dag-processor -n "$AIRFLOW_NAMESPACE" || true
 }
 
 # === Main execution ===

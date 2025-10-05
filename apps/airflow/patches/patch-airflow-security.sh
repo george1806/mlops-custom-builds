@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-NS=airflow-cv
-JOB_NAME="airflow-migrate-database"
+NS=airflow
+JOB_NAME="${AIRFLOW_RELEASE}-migrate-database"
 
 echo "🔹 Patching securityContext for Airflow components in namespace: $NS"
 
@@ -22,22 +22,22 @@ patch_and_rollout() {
 # === PATCH EXISTING COMPONENTS ===
 # (same blocks as your script … unchanged)
 # --- API Server ---
-patch_and_rollout deployment airflow-cv-api-server '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout deployment ${AIRFLOW_RELEASE}-api-server '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 # --- Scheduler ---
-patch_and_rollout deployment airflow-cv-scheduler '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout deployment ${AIRFLOW_RELEASE}-scheduler '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 # --- DAG Processor ---
-patch_and_rollout deployment airflow-cv-dag-processor '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout deployment ${AIRFLOW_RELEASE}-dag-processor '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 # --- Worker ---
-patch_and_rollout statefulset airflow-cv-worker '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout statefulset ${AIRFLOW_RELEASE}-worker '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 # --- Triggerer ---
-patch_and_rollout statefulset airflow-cv-triggerer '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout statefulset ${AIRFLOW_RELEASE}-triggerer '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":1000}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}},{"op":"add","path":"/spec/template/spec/containers/1/securityContext","value":{"runAsUser":50000,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 # --- StatsD ---
-patch_and_rollout deployment airflow-cv-statsd '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":65534}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":65534,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
+patch_and_rollout deployment ${AIRFLOW_RELEASE}-statsd '[{"op":"add","path":"/spec/template/spec/securityContext","value":{"seccompProfile":{"type":"RuntimeDefault"},"fsGroup":65534}},{"op":"add","path":"/spec/template/spec/containers/0/securityContext","value":{"runAsUser":65534,"runAsNonRoot":true,"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]'
 
 echo "✅ Finished patching Airflow components"
 
@@ -79,12 +79,12 @@ spec:
         - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
           valueFrom:
             secretKeyRef:
-              name: airflow-cv-metadata
+              name: ${AIRFLOW_RELEASE}-metadata
               key: connection
         - name: AIRFLOW__CORE__FERNET_KEY
           valueFrom:
             secretKeyRef:
-              name: airflow-cv-fernet-key
+              name: ${AIRFLOW_RELEASE}-fernet-key
               key: fernet-key
         command: ["airflow"]
         args: ["db", "migrate"]

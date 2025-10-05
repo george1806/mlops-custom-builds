@@ -304,10 +304,10 @@ install_git_sync() {
 
   # Define components to patch
   local -A components=(
-    ["airflow-scheduler"]="scheduler"
-    ["airflow-worker"]="worker"
-    ["airflow-dag-processor"]="dag-processor"
-    ["airflow-api-server"]="api-server"
+    ["${AIRFLOW_RELEASE}-scheduler"]="scheduler"
+    ["${AIRFLOW_RELEASE}-worker"]="worker"
+    ["${AIRFLOW_RELEASE}-dag-processor"]="dag-processor"
+    ["${AIRFLOW_RELEASE}-api-server"]="api-server"
   )
 
   # Track successfully patched deployments
@@ -373,7 +373,7 @@ print_final_summary() {
   echo "     kubectl -n $AIRFLOW_NAMESPACE logs -l component=scheduler -c git-sync --tail=50"
   echo ""
   echo "  3. Verify DAGs are syncing:"
-  echo "     kubectl -n $AIRFLOW_NAMESPACE exec deploy/airflow-scheduler -- ls -la /opt/airflow/dags/"
+  echo "     kubectl -n $AIRFLOW_NAMESPACE exec deploy/${AIRFLOW_RELEASE}-scheduler -- ls -la /opt/airflow/dags/"
   echo ""
   echo "  4. Run verification script:"
   echo "     ./scripts/verify-git-sync.sh"
