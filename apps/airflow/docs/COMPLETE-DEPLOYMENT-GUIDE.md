@@ -986,19 +986,81 @@ GIT_SYNC_REPO=git@github.com:your-org/your-dags-repo.git  # SSH URL
 ./scripts/setup-git-ssh.sh
 ```
 
-**Option C: Private Repository - HTTPS Authentication**
+**Option C: Private Repository - HTTPS Token Authentication (RECOMMENDED)**
 
-For private repositories using HTTPS with username/password or token:
+For private repositories using Personal Access Tokens (PAT) from GitHub, GitLab, or other Git providers:
 
-1. Update `.env.local`:
+**Why Token Authentication?**
+- ✅ More secure than passwords (scoped permissions, revocable)
+- ✅ Required by modern Git providers (GitHub deprecated password auth in 2021)
+- ✅ Easy to rotate and manage
+- ✅ Works with CI/CD and automation
+
+**Step 1: Generate Personal Access Token**
+
+Choose your Git provider:
+
+**GitHub:**
+1. Go to: Settings → Developer Settings → Personal Access Tokens → Tokens (classic)
+2. Click "Generate new token"
+3. Select scopes: `repo` (for private repos) or `public_repo` (for public repos)
+4. Copy the token: `ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+
+**GitLab:**
+1. Go to: Preferences → Access Tokens
+2. Create token with `read_repository` scope
+3. Copy the token: `glpat-xxxxxxxxxxxxxxxxxxxx`
+
+**Generic Git Server (Gitea, Gogs, Bitbucket):**
+1. Navigate to user settings → Access Tokens or Application Passwords
+2. Generate token with repository read permissions
+3. Copy the generated token
+
+**Step 2: Update `.env.local`**
 
 ```bash
-GIT_SYNC_REPO=https://vcs.your-company.com/airflow/production-dags.git
-GIT_SYNC_USERNAME=your-git-username
-GIT_SYNC_PASSWORD=your-git-token-or-password
+# Repository URL (HTTPS format)
+GIT_SYNC_REPO=https://github.com/your-org/your-private-dags-repo.git
+GIT_SYNC_BRANCH=main
+GIT_SYNC_SUBPATH=dags
+
+# Authentication with Personal Access Token
+# For GitHub/GitLab: use "git" as username
+GIT_SYNC_USERNAME=git
+GIT_SYNC_PASSWORD=ghp_your_github_personal_access_token_here
+
+# Alternative: For some providers, use your actual username
+# GIT_SYNC_USERNAME=your-actual-username
+# GIT_SYNC_PASSWORD=your-personal-access-token
 ```
 
-2. The prep script will automatically create the credentials secret.
+**Examples for Different Providers:**
+
+```bash
+# GitHub (public or private repo)
+GIT_SYNC_REPO=https://github.com/my-company/airflow-dags.git
+GIT_SYNC_USERNAME=git
+GIT_SYNC_PASSWORD=ghp_1234567890abcdefghijklmnopqrstuvwxyz
+
+# GitLab (private repo)
+GIT_SYNC_REPO=https://gitlab.com/my-company/airflow-dags.git
+GIT_SYNC_USERNAME=oauth2
+GIT_SYNC_PASSWORD=glpat-xxxxxxxxxxxxxxxxxxxx
+
+# Gitea/Gogs (self-hosted)
+GIT_SYNC_REPO=https://git.my-company.com/airflow/dags.git
+GIT_SYNC_USERNAME=my-username
+GIT_SYNC_PASSWORD=abc123token456def789
+```
+
+**Step 3: Auto-Detection**
+
+The preparation script automatically detects your authentication method:
+- ✅ If `GIT_SYNC_USERNAME` and `GIT_SYNC_PASSWORD` are set → **HTTPS Token Auth**
+- ✅ If `GIT_SYNC_SSH_KEY_PATH` points to a file → **SSH Key Auth**
+- ✅ If neither is set → **Public Repository (no auth)**
+
+No manual configuration of `GIT_SYNC_*_ENABLED` flags needed!
 
 ### Step 4.3: Prepare Git-Sync Deployment
 
@@ -1657,24 +1719,54 @@ kubectl exec -n airflow deployment/airflow-scheduler -c scheduler -- ls -la /opt
 
 **Solutions:**
 
-1. **Authentication Failed**:
+1. **Authentication Failed (Private Repository)**:
 
-    - For SSH:
+    **For Personal Access Token (HTTPS):**
 
-        ```bash
-        # Verify SSH secret exists
-        kubectl get secret airflow-git-ssh-key -n airflow
+    ```bash
+    # Verify credentials secret exists
+    kubectl get secret airflow-git-credentials -n airflow
 
-        # Check SSH key format
-        kubectl get secret airflow-git-ssh-key -n airflow -o jsonpath='{.data.ssh}' | base64 -d | head -1
-        # Should show: -----BEGIN OPENSSH PRIVATE KEY-----
-        ```
+    # Check if username/password are set
+    kubectl get secret airflow-git-credentials -n airflow -o jsonpath='{.data.username}' | base64 -d
+    # Should show: git (for GitHub/GitLab) or your username
 
-    - For HTTPS:
-        ```bash
-        # Verify credentials secret
-        kubectl get secret airflow-git-credentials -n airflow
-        ```
+    # Verify token is set (don't display it!)
+    kubectl get secret airflow-git-credentials -n airflow -o jsonpath='{.data.password}' | base64 -d | wc -c
+    # Should show: >20 (token length)
+    ```
+
+    **Common Token Issues:**
+    - ✅ **GitHub**: Token must have `repo` scope for private repos
+    - ✅ **GitLab**: Token must have `read_repository` scope
+    - ✅ **Token Expired**: Regenerate token in Git provider settings
+    - ✅ **Wrong Username**: Use `git` for GitHub/GitLab, not your actual username
+
+    **Fix Token Authentication:**
+    ```bash
+    # 1. Update .env.local with new token
+    GIT_SYNC_USERNAME=git
+    GIT_SYNC_PASSWORD=ghp_NEW_TOKEN_HERE
+
+    # 2. Recreate secret
+    ./scripts/30-remove-git-sync.sh
+    ./scripts/10-prep-git-sync.sh
+    ./scripts/20-install-git-sync.sh
+    ```
+
+    **For SSH Key Authentication:**
+
+    ```bash
+    # Verify SSH secret exists
+    kubectl get secret airflow-git-ssh-key -n airflow
+
+    # Check SSH key format
+    kubectl get secret airflow-git-ssh-key -n airflow -o jsonpath='{.data.ssh}' | base64 -d | head -1
+    # Should show: -----BEGIN OPENSSH PRIVATE KEY-----
+
+    # Verify known_hosts
+    kubectl get secret airflow-git-ssh-key -n airflow -o jsonpath='{.data.known_hosts}' | base64 -d
+    ```
 
 2. **Wrong Repository Path**:
 
