@@ -1,0 +1,42 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+# Switch to root for package installation
+USER root
+
+# Install system dependencies for data science and ML
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    git \
+    libpq-dev \
+    libssl-dev \
+    vim \
+    && rm -rf /var/lib/apt/lists/*
+
+# Switch back to jovyan user
+USER ${NB_UID}
+
+# Copy requirements file (build arg allows different stages)
+ARG REQUIREMENTS_FILE=requirements.minimal.txt
+COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
+
+# Install Python packages from requirements file and Jupyter extensions in one layer
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && \
+    pip install --no-cache-dir \
+    black \
+    isort \
+    jupyterlab-git \
+    jupyterlab-lsp \
+    jupyterlab_code_formatter \
+    python-lsp-server[all]
+
+# Set working directory
+WORKDIR /home/jovyan/work
+
+# Labels
+LABEL maintainer="MLOps Team"
+LABEL description="Custom Jupyter notebook for offline MLOps with comprehensive data science stack"
+
+# Default command
+CMD ["start-notebook.sh"]
