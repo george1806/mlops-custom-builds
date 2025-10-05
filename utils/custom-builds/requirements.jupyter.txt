@@ -1,0 +1,85 @@
+# Core Data Science Libraries
+numpy==1.26.4
+pandas==2.2.1
+scipy==1.12.0
+scikit-learn==1.4.1.post1
+
+# Visualization
+matplotlib==3.8.3
+seaborn==0.13.2
+plotly==5.19.0
+bokeh==3.3.4
+
+# Machine Learning & Deep Learning
+tensorflow==2.15.0
+torch==2.2.1
+torchvision==0.17.1
+xgboost==2.0.3
+lightgbm==4.3.0
+catboost==1.2.3
+
+# MLOps & Experiment Tracking
+mlflow==2.11.1
+wandb==0.16.4
+dvc==3.48.4
+great-expectations==0.18.12
+
+# Data Processing
+polars==0.20.15
+pyarrow==15.0.1
+openpyxl==3.1.2
+xlrd==2.0.1
+
+# Database Connectors
+psycopg2-binary==2.9.9
+pymongo==4.6.2
+sqlalchemy==2.0.28
+redis==5.0.3
+
+# API & Web
+requests==2.31.0
+httpx==0.27.0
+fastapi==0.110.0
+uvicorn==0.28.0
+
+# Utilities
+python-dotenv==1.0.1
+pyyaml==6.0.1
+tqdm==4.66.2
+joblib==1.3.2
+click==8.1.7
+
+# Notebook Enhancements
+ipywidgets==8.1.2
+jupyter-dash==0.4.2
+papermill==2.5.0
+
+# Testing & Quality
+pytest==8.1.1
+pytest-cov==4.1.0
+hypothesis==6.98.15
+
+# Kubernetes Integration
+kubernetes==29.0.0
+
+# Feature Engineering
+featuretools==1.30.0
+tsfresh==0.20.2
+
+# NLP (Optional - uncomment if needed)
+# transformers==4.38.2
+# spacy==3.7.4
+# nltk==3.8.1
+
+# Computer Vision (Optional - uncomment if needed)
+# opencv-python==4.9.0.80
+# albumentations==1.4.0
+# pillow==10.2.0
+
+# Time Series
+statsmodels==0.14.1
+prophet==1.1.5
+
+# AutoML (Optional - uncomment if needed)
+# auto-sklearn==0.15.0
+# h2o==3.44.0.3
