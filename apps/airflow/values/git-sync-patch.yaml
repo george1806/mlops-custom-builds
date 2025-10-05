@@ -1,0 +1,174 @@
+# =============================================================================
+# Git-Sync Sidecar Patch Configuration
+# =============================================================================
+# This file defines the git-sync sidecar container configuration that will be
+# patched into Airflow deployments for DAG synchronization.
+#
+# Template variables (substituted during prep):
+#   ${HARBOR_URL}, ${HARBOR_PROJECT}, ${GIT_SYNC_*}, ${AIRFLOW_NAMESPACE}
+# =============================================================================
+
+# Git-sync container image
+image:
+  repository: ${HARBOR_URL}/${HARBOR_PROJECT}/git-sync
+  tag: ${GIT_SYNC_TAG}
+  pullPolicy: IfNotPresent
+
+# Git repository configuration
+repository:
+  url: ${GIT_SYNC_REPO}
+  branch: ${GIT_SYNC_BRANCH}
+  subPath: ${GIT_SYNC_SUBPATH}
+
+# Sync behavior
+sync:
+  wait: ${GIT_SYNC_WAIT}
+  depth: ${GIT_SYNC_DEPTH}
+  maxFailures: ${GIT_SYNC_MAX_FAILURES}
+  verbose: ${GIT_SYNC_VERBOSE}
+
+# Authentication (SSH or HTTPS)
+auth:
+  # SSH authentication
+  ssh:
+    enabled: ${GIT_SYNC_SSH_ENABLED:-false}
+    secretName: airflow-git-ssh-key
+    keyPath: /etc/git-secret/ssh
+    knownHostsPath: /etc/git-secret/known_hosts
+
+  # HTTPS authentication (alternative to SSH)
+  https:
+    enabled: ${GIT_SYNC_HTTPS_ENABLED:-false}
+    secretName: airflow-git-credentials
+    usernameKey: username
+    passwordKey: password
+
+# Volume configuration
+volumes:
+  # Shared volume between git-sync and Airflow containers
+  dags:
+    name: dags-data
+    type: emptyDir
+    gitSyncPath: /git
+    airflowPath: /opt/airflow/dags
+    subPath: dags
+
+# Container security context
+securityContext:
+  runAsUser: 65533
+  runAsGroup: 65533
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Resource limits
+resources:
+  requests:
+    cpu: ${GIT_SYNC_CPU_REQUEST:-50m}
+    memory: ${GIT_SYNC_MEMORY_REQUEST:-64Mi}
+  limits:
+    cpu: ${GIT_SYNC_CPU_LIMIT:-100m}
+    memory: ${GIT_SYNC_MEMORY_LIMIT:-128Mi}
+
+# Components to patch with git-sync sidecar
+components:
+  scheduler:
+    enabled: true
+    deploymentName: airflow-scheduler
+    componentLabel: scheduler
+
+  worker:
+    enabled: true
+    deploymentName: airflow-worker
+    componentLabel: worker
+
+  dagProcessor:
+    enabled: true
+    deploymentName: airflow-dag-processor
+    componentLabel: dag-processor
+
+  webserver:
+    enabled: true
+    deploymentName: airflow-webserver
+    componentLabel: webserver
+
+  apiServer:
+    enabled: false
+    deploymentName: airflow-api-server
+    componentLabel: api-server
+
+# Kubernetes namespace
+namespace: ${AIRFLOW_NAMESPACE}
+
+# =============================================================================
+# Git-Sync Container Specification (rendered)
+# =============================================================================
+# This section will be rendered into the actual container spec
+gitSyncContainer:
+  name: git-sync
+  image: "${HARBOR_URL}/${HARBOR_PROJECT}/git-sync:${GIT_SYNC_TAG}"
+  imagePullPolicy: IfNotPresent
+
+  env:
+    - name: GITSYNC_REPO
+      value: "${GIT_SYNC_REPO}"
+    - name: GITSYNC_REF
+      value: "${GIT_SYNC_BRANCH}"
+    - name: GITSYNC_ROOT
+      value: "/git"
+    - name: GITSYNC_LINK
+      value: "dags"
+    - name: GITSYNC_SUBMODULES
+      value: "off"
+    - name: GITSYNC_PERIOD
+      value: "${GIT_SYNC_WAIT}"
+    - name: GITSYNC_DEPTH
+      value: "${GIT_SYNC_DEPTH}"
+    - name: GITSYNC_MAX_FAILURES
+      value: "${GIT_SYNC_MAX_FAILURES}"
+    - name: GITSYNC_SUBMODULES
+      value: "off"
+    - name: GITSYNC_ADD_USER
+      value: "true"
+    - name: GITSYNC_VERBOSE
+      value: "${GIT_SYNC_VERBOSE}"
+
+  volumeMounts:
+    - name: dags-data
+      mountPath: /git
+    - name: git-tmp
+      mountPath: /tmp
+
+  securityContext:
+    runAsUser: 65533
+    runAsGroup: 65533
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+  resources:
+    requests:
+      cpu: "${GIT_SYNC_CPU_REQUEST:-50m}"
+      memory: "${GIT_SYNC_MEMORY_REQUEST:-64Mi}"
+    limits:
+      cpu: "${GIT_SYNC_CPU_LIMIT:-100m}"
+      memory: "${GIT_SYNC_MEMORY_LIMIT:-128Mi}"
+
+# Shared volume definitions
+sharedVolumes:
+  - name: dags-data
+    emptyDir: {}
+  - name: git-tmp
+    emptyDir: {}
+
+# DAGs volume mount for Airflow containers
+dagsVolumeMount:
+  name: dags-data
+  mountPath: /opt/airflow/dags/repo
+  readOnly: true
