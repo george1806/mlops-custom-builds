@@ -76,21 +76,21 @@ get_git_sync_container_spec() {
 
   # Determine authentication method
   if [[ "${GIT_SYNC_SSH_ENABLED:-false}" == "true" ]]; then
-    auth_env='
+    auth_env="
         - name: GITSYNC_SSH
-          value: "true"
+          value: \"true\"
         - name: GIT_SSH_KEY_FILE
-          value: "/etc/git-secret/ssh"
+          value: \"/etc/git-secret/ssh\"
         - name: GIT_KNOWN_HOSTS
-          value: "false"
+          value: \"false\"
         - name: GIT_SSH_KNOWN_HOSTS_FILE
-          value: "/etc/git-secret/known_hosts"'
-    auth_volume_mount='
+          value: \"/etc/git-secret/known_hosts\""
+    auth_volume_mount="
         - name: git-ssh-secret
           mountPath: /etc/git-secret
-          readOnly: true'
+          readOnly: true"
   elif [[ "${GIT_SYNC_HTTPS_ENABLED:-false}" == "true" ]]; then
-    auth_env='
+    auth_env="
         - name: GITSYNC_USERNAME
           valueFrom:
             secretKeyRef:
@@ -100,7 +100,7 @@ get_git_sync_container_spec() {
           valueFrom:
             secretKeyRef:
               name: ${GIT_SYNC_CREDS_SECRET_NAME}
-              key: password'
+              key: password"
   fi
 
   cat <<EOF
@@ -127,7 +127,9 @@ get_git_sync_container_spec() {
         - name: GITSYNC_ADD_USER
           value: "true"
         - name: GITSYNC_VERBOSE
-          value: "${GIT_SYNC_VERBOSE}"${auth_env}
+          value: "${GIT_SYNC_VERBOSE}"
+        - name: GIT_SSL_NO_VERIFY
+          value: "${GIT_SSL_NO_VERIFY:-false}"${auth_env}
         volumeMounts:
         - name: dags-data
           mountPath: /git
@@ -157,14 +159,14 @@ get_shared_volume_spec() {
   local auth_volume=""
 
   if [[ "${GIT_SYNC_SSH_ENABLED:-false}" == "true" ]]; then
-    auth_volume='
+    auth_volume="
       - name: git-ssh-secret
         secret:
-          secretName: '${GIT_SYNC_SSH_SECRET_NAME}'
-          defaultMode: 0400'
+          secretName: ${GIT_SYNC_SSH_SECRET_NAME}
+          defaultMode: 0400"
   elif [[ "${GIT_SYNC_HTTPS_ENABLED:-false}" == "true" ]]; then
     # HTTPS credentials are injected via env vars from secret, no volume needed
-    auth_volume=''
+    auth_volume=""
   fi
 
   cat <<EOF
@@ -185,6 +187,60 @@ EOF
 }
 
 
+ensure_image_pull_secret() {
+  print_info "Ensuring Harbor imagePullSecret exists..."
+
+  if ! kubectl -n "$AIRFLOW_NAMESPACE" get secret harbor-creds &>/dev/null; then
+    print_warning "harbor-creds secret not found, creating it..."
+
+    if [[ -z "${HARBOR_URL:-}" ]] || [[ -z "${HARBOR_USER:-}" ]] || [[ -z "${HARBOR_ADMIN_PASSWORD:-}" ]]; then
+      print_error "Harbor credentials not configured in .env.local"
+      print_info "Required: HARBOR_URL, HARBOR_USER, HARBOR_ADMIN_PASSWORD"
+      return 1
+    fi
+
+    kubectl -n "$AIRFLOW_NAMESPACE" create secret docker-registry harbor-creds \
+      --docker-server="$HARBOR_URL" \
+      --docker-username="$HARBOR_USER" \
+      --docker-password="$HARBOR_ADMIN_PASSWORD"
+
+    print_success "Created harbor-creds secret"
+  else
+    print_success "harbor-creds secret exists"
+  fi
+  echo ""
+}
+
+add_image_pull_secret_to_deployment() {
+  local deployment_name="$1"
+
+  print_info "Adding imagePullSecrets to $deployment_name..."
+
+  # Check if imagePullSecrets already exists
+  local has_secret=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
+    -o jsonpath='{.spec.template.spec.imagePullSecrets[*].name}' | grep -c "harbor-creds" || true)
+
+  if [[ $has_secret -gt 0 ]]; then
+    print_info "imagePullSecrets already configured"
+    return 0
+  fi
+
+  # Add imagePullSecrets
+  kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=strategic -p '{
+    "spec": {
+      "template": {
+        "spec": {
+          "imagePullSecrets": [
+            {"name": "harbor-creds"}
+          ]
+        }
+      }
+    }
+  }'
+
+  print_success "Added imagePullSecrets to $deployment_name"
+}
+
 patch_deployment() {
   local deployment_name="$1"
   local component_name="$2"
@@ -196,6 +252,9 @@ patch_deployment() {
     print_warning "Deployment $deployment_name not found, skipping"
     return 1
   fi
+
+  # Ensure imagePullSecrets is configured
+  add_image_pull_secret_to_deployment "$deployment_name"
 
   # Check if git-sync container already exists
   local has_git_sync=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
@@ -257,25 +316,54 @@ EOF
     return 1
   fi
 
-  # Check if volume mount already exists
-  local has_mount=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
-    -o jsonpath="{.spec.template.spec.containers[$container_index].volumeMounts[*].mountPath}" | grep -c "/opt/airflow/dags" || true)
+  # Check if volume mount already exists and remove it to recreate without subPath
+  local mount_index=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
+    -o json | jq ".spec.template.spec.containers[$container_index].volumeMounts | map(.name) | index(\"dags-data\")")
 
-  if [[ $has_mount -eq 0 ]]; then
+  if [[ "$mount_index" != "null" ]] && [[ -n "$mount_index" ]]; then
+    print_info "Removing existing dags-data mount to recreate without subPath..."
+    kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=json -p="[
+      {\"op\": \"remove\", \"path\": \"/spec/template/spec/containers/$container_index/volumeMounts/$mount_index\"}
+    ]" 2>/dev/null
+    sleep 2
+  fi
+
+  # Add mount without subPath (subPath doesn't work with git-sync symlinks)
+  kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=json -p="[
+    {
+      \"op\": \"add\",
+      \"path\": \"/spec/template/spec/containers/$container_index/volumeMounts/-\",
+      \"value\": {
+        \"name\": \"dags-data\",
+        \"mountPath\": \"/opt/airflow/dags\",
+        \"readOnly\": true
+      }
+    }
+  ]" 2>/dev/null && print_success "Added DAGs volume mount (without subPath)" || print_warning "Failed to add volume mount"
+
+  # Set AIRFLOW__CORE__DAGS_FOLDER environment variable to point to the symlinked directory
+  # This avoids the .worktrees directory issue by pointing directly to the synced DAGs
+  # The path is /opt/airflow/dags/dags because:
+  #   /opt/airflow/dags = git root (contains .git, .worktrees, and 'dags' symlink)
+  #   /opt/airflow/dags/dags = follows the 'dags' symlink to the actual worktree
+  print_info "Setting AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags/dags..."
+
+  local has_dags_folder_env=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
+    -o jsonpath="{.spec.template.spec.containers[$container_index].env[?(@.name=='AIRFLOW__CORE__DAGS_FOLDER')].name}" || echo "")
+
+  if [[ -z "$has_dags_folder_env" ]]; then
     kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=json -p="[
       {
         \"op\": \"add\",
-        \"path\": \"/spec/template/spec/containers/$container_index/volumeMounts/-\",
+        \"path\": \"/spec/template/spec/containers/$container_index/env/-\",
         \"value\": {
-          \"name\": \"dags-data\",
-          \"mountPath\": \"/opt/airflow/dags\",
-          \"readOnly\": true
+          \"name\": \"AIRFLOW__CORE__DAGS_FOLDER\",
+          \"value\": \"/opt/airflow/dags/dags\"
         }
       }
-    ]" 2>/dev/null || print_warning "Volume mount may already exist"
-    print_success "Added DAGs volume mount to container index $container_index"
+    ]" 2>/dev/null && print_success "Set AIRFLOW__CORE__DAGS_FOLDER environment variable" || print_warning "Failed to set environment variable"
   else
-    print_info "DAGs volume mount already exists"
+    print_success "AIRFLOW__CORE__DAGS_FOLDER already set"
   fi
 
   echo ""
@@ -414,6 +502,7 @@ main() {
   fi
 
   check_prep_completed
+  ensure_image_pull_secret
 
   install_git_sync
   restart_deployments

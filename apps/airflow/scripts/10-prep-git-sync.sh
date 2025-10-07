@@ -85,11 +85,20 @@ validate_config() {
       print_error "SSH key not found: $GIT_SYNC_SSH_KEY_PATH"
       errors=$((errors + 1))
     fi
-  elif [[ -n "${GIT_SYNC_USERNAME:-}" ]]; then
-    print_success "HTTPS authentication configured"
+  elif [[ -n "${GIT_SYNC_PASSWORD:-}" ]]; then
+    # Token authentication: PASSWORD is required, USERNAME is optional
+    if [[ -n "${GIT_SYNC_USERNAME:-}" ]]; then
+      print_success "HTTPS token authentication configured (token + username)"
+    else
+      print_success "HTTPS token authentication configured (token-only mode)"
+    fi
     export GIT_SYNC_SSH_ENABLED=false
     export GIT_SYNC_HTTPS_ENABLED=true
     has_auth=true
+  elif [[ -n "${GIT_SYNC_USERNAME:-}" ]]; then
+    print_error "GIT_SYNC_USERNAME is set but GIT_SYNC_PASSWORD is missing"
+    print_info "For HTTPS authentication, GIT_SYNC_PASSWORD (token) is required"
+    errors=$((errors + 1))
   fi
 
   if [[ "$has_auth" == "false" ]]; then
@@ -100,7 +109,7 @@ validate_config() {
       export GIT_SYNC_HTTPS_ENABLED=false
     else
       print_error "No authentication configured for private repository"
-      print_info "Set GIT_SYNC_SSH_KEY_PATH or GIT_SYNC_USERNAME in .env.local"
+      print_info "Set GIT_SYNC_SSH_KEY_PATH or GIT_SYNC_PASSWORD (token) in .env.local"
       errors=$((errors + 1))
     fi
   fi
@@ -127,6 +136,7 @@ validate_config() {
   export GIT_SYNC_MAX_FAILURES="${GIT_SYNC_MAX_FAILURES:-0}"
   export GIT_SYNC_VERBOSE="${GIT_SYNC_VERBOSE:-1}"
   export GIT_SYNC_SUBPATH="${GIT_SYNC_SUBPATH:-}"
+  export GIT_SSL_NO_VERIFY="${GIT_SSL_NO_VERIFY:-false}"
 
   export GIT_SYNC_CPU_REQUEST="${GIT_SYNC_CPU_REQUEST:-50m}"
   export GIT_SYNC_MEMORY_REQUEST="${GIT_SYNC_MEMORY_REQUEST:-64Mi}"
@@ -304,13 +314,15 @@ main() {
   check_namespace
   check_airflow_deployments
 
-  # Auto-detect authentication method if not explicitly set
+  # Auto-detect authentication method if not already set by validate_config
   if [[ -z "${GIT_SYNC_SSH_ENABLED:-}" ]] && [[ -z "${GIT_SYNC_HTTPS_ENABLED:-}" ]]; then
     if [[ -n "${GIT_SYNC_SSH_KEY_PATH:-}" ]] && [[ -f "${GIT_SYNC_SSH_KEY_PATH}" ]]; then
       export GIT_SYNC_SSH_ENABLED=true
+      export GIT_SYNC_HTTPS_ENABLED=false
       print_info "Auto-detected SSH authentication (key file found)"
     elif [[ -n "${GIT_SYNC_PASSWORD:-}" ]]; then
       # Token authentication: only PASSWORD is required, USERNAME is optional
+      export GIT_SYNC_SSH_ENABLED=false
       export GIT_SYNC_HTTPS_ENABLED=true
       if [[ -n "${GIT_SYNC_USERNAME:-}" ]]; then
         print_info "Auto-detected HTTPS token authentication (token + username)"
@@ -318,6 +330,8 @@ main() {
         print_info "Auto-detected HTTPS token authentication (token-only mode)"
       fi
     else
+      export GIT_SYNC_SSH_ENABLED=false
+      export GIT_SYNC_HTTPS_ENABLED=false
       print_info "No authentication configured - using public repository mode"
     fi
   fi

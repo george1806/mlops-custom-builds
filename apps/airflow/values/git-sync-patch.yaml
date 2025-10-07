@@ -135,6 +135,8 @@ gitSyncContainer:
       value: "true"
     - name: GITSYNC_VERBOSE
       value: "${GIT_SYNC_VERBOSE}"
+    - name: GIT_SSL_NO_VERIFY
+      value: "${GIT_SSL_NO_VERIFY}"
 
   volumeMounts:
     - name: dags-data
