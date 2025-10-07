@@ -1,6 +1,6 @@
 #!/bin/bash
 # Git-Sync Removal: Remove git-sync sidecars and cleanup resources
-set -euo pipefail
+set -euo pipefail 2>/dev/null || set -eo pipefail
 
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -91,7 +91,7 @@ remove_git_sync_container() {
   print_info "Removing dags-data volume mount from Airflow container..."
 
   local airflow_container_index=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
-    -o json | jq '.spec.template.spec.containers | map(.name) | to_entries | .[] | select(.value != "git-sync" and .value != "scheduler-log-groomer" and .value != "worker-log-groomer") | .key' | head -1)
+    -o json | jq '.spec.template.spec.containers | map(.name) | to_entries | .[] | select(.value != "git-sync" and .value != "scheduler-log-groomer" and .value != "worker-log-groomer" and .value != "dag-processor-log-groomer") | .key' | head -1)
 
   if [[ -n "$airflow_container_index" ]]; then
     # Get volume mounts and find dags-data index
@@ -104,6 +104,19 @@ remove_git_sync_container() {
       kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=json \
         -p="[{\"op\": \"remove\", \"path\": \"/spec/template/spec/containers/$airflow_container_index/volumeMounts/$dags_mount_index\"}]" 2>/dev/null || true
       print_success "Removed dags-data volume mount"
+    fi
+
+    # Remove AIRFLOW__CORE__DAGS_FOLDER environment variable if it was set
+    print_info "Removing AIRFLOW__CORE__DAGS_FOLDER environment variable..."
+    local env_vars=$(kubectl -n "$AIRFLOW_NAMESPACE" get deployment "$deployment_name" \
+      -o json | jq ".spec.template.spec.containers[$airflow_container_index].env")
+
+    local dags_folder_env_index=$(echo "$env_vars" | jq 'to_entries | .[] | select(.value.name == "AIRFLOW__CORE__DAGS_FOLDER") | .key')
+
+    if [[ -n "$dags_folder_env_index" ]]; then
+      kubectl -n "$AIRFLOW_NAMESPACE" patch deployment "$deployment_name" --type=json \
+        -p="[{\"op\": \"remove\", \"path\": \"/spec/template/spec/containers/$airflow_container_index/env/$dags_folder_env_index\"}]" 2>/dev/null || true
+      print_success "Removed AIRFLOW__CORE__DAGS_FOLDER environment variable"
     fi
   fi
 
