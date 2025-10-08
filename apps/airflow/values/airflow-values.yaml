@@ -95,19 +95,20 @@ persistence:
   size: 20Gi
   accessMode: ReadWriteOnce
 
-podSecurityContext:
-  enabled: true
-  fsGroup: 1000
-  seccompProfile:
-    type: RuntimeDefault
-
-containerSecurityContext:
-  enabled: true
-  runAsUser: 50000
-  runAsNonRoot: true
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop: ["ALL"]
+# Global security contexts (applies to all components unless overridden)
+securityContexts:
+  pod:
+    runAsUser: 50000
+    fsGroup: 0
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    runAsUser: 50000
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
 
 scheduler:
   waitForMigrations:
@@ -151,6 +152,7 @@ webserver:
     password: ${AIRFLOW_ADMIN_PASSWORD}
 
 workers:
+  replicas: 1
   waitForMigrations:
     enabled: false
   resources:
