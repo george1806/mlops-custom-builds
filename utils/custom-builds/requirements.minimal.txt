@@ -43,3 +43,6 @@ jupyterlab-git==0.50.0
 # Testing & Quality
 pytest==8.1.1
 pytest-cov==4.1.0
+
+# AutoML
+h2o==3.46.0.2

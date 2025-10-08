@@ -70,3 +70,6 @@ kubernetes==29.0.0
 
 # Time Series
 statsmodels==0.14.1
+
+# AutoML
+h2o==3.46.0.2
