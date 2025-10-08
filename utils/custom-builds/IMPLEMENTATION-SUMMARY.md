@@ -1,0 +1,274 @@
+# Custom Jupyter Image Implementation Summary
+
+## Overview
+
+Robust implementation for building custom Jupyter images with **h2o**, **Oracle database support**, and comprehensive ML libraries for air-gapped deployment.
+
+## Problem Solved
+
+### Error 1: H2OStartupError
+```
+H2OStartupError: Cannot find Java. Please install the latest JRE
+```
+**Solution:** OpenJDK 11 JRE installed in image with proper `JAVA_HOME` and `PATH` configuration.
+
+### Error 2: Oracle Client Missing
+```
+DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
+"libclntsh.so: cannot open shared object file: No such file or directory"
+```
+**Solution:** Oracle Instant Client 21c installed with `LD_LIBRARY_PATH` configured and `ldconfig` executed.
+
+## Architecture
+
+### Build Environment: Internet-Connected
+- Downloads all dependencies (Python packages, Java, Oracle client)
+- Builds complete Docker image
+- Pushes to Harbor registry
+
+### Deployment Environment: Air-Gapped
+- Pulls pre-built image from Harbor
+- Image contains everything needed (no internet required)
+- Ready to use in Kubernetes/Airflow
+
+## Key Components
+
+### 1. Dockerfile.jupyter
+**What it does:**
+- Installs system dependencies (build tools, libraries)
+- Installs **Java JRE (OpenJDK 11)** for h2o
+- Downloads and installs **Oracle Instant Client 21c** for cx_Oracle/oracledb
+- Installs all Python packages from requirements files
+- Configures environment variables
+- Verifies installations during build
+
+**Critical configurations:**
+```dockerfile
+# Java for h2o
+ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+ENV PATH=$JAVA_HOME/bin:$PATH
+
+# Oracle Instant Client for cx_Oracle/oracledb
+ENV ORACLE_HOME=/opt/oracle
+ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_21_13:$LD_LIBRARY_PATH
+ENV PATH=$ORACLE_HOME/instantclient_21_13:$PATH
+```
+
+### 2. build-jupyter-image.sh
+**What it does:**
+- Loads configuration from `utils/.env.local`
+- Logs into Harbor registry
+- Pulls base image (vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:1.9.1)
+- Builds custom image with selected stage (default: **standard**)
+- Pushes to Harbor with timestamped tag
+
+**Usage:**
+```bash
+cd utils/custom-builds
+./build-jupyter-image.sh
+```
+
+### 3. Requirements Files
+
+#### All Stages Include (Minimal, Standard, Full):
+- **h2o 3.46.0.2** - AutoML framework
+- **cx_Oracle 8.3.0** - Legacy Oracle driver
+- **oracledb 2.1.1** - Modern Oracle driver
+- **pandas, numpy, scikit-learn** - Core data science
+- **matplotlib, seaborn** - Visualization
+- **minio** - Object storage
+- **jupyterlab-git** - Jupyter extension
+
+#### Standard Build (Recommended - Default):
+Everything in minimal, PLUS:
+- **xgboost, lightgbm, catboost** - Gradient boosting
+- **scipy** - Scientific computing
+- **statsmodels** - Statistical models
+- **plotly** - Interactive visualization
+- **MLflow** - Experiment tracking
+- **kubernetes** - K8s client
+
+#### Full Build:
+Everything in standard, PLUS:
+- **TensorFlow, PyTorch** - Deep learning
+- **DVC, Great Expectations** - MLOps tools
+- **Polars, PyArrow** - Fast data processing
+- **Prophet, tsfresh** - Time series
+
+## Build Process Flow
+
+```
+1. Run build-jupyter-image.sh
+   ↓
+2. Load .env.local configuration
+   ↓
+3. Login to Harbor
+   ↓
+4. Pull base image (jupyter:1.9.1)
+   ↓
+5. Build Dockerfile:
+   a. Install system packages (wget, unzip, libaio1, etc.)
+   b. Install Java JRE (OpenJDK 11)
+   c. Download Oracle Instant Client
+   d. Configure LD_LIBRARY_PATH and ldconfig
+   e. Install Python packages
+   f. Verify all imports work
+   ↓
+6. Tag image: cv-standard-YYYYMMDD-HHMMSS
+   ↓
+7. Push to Harbor
+   ↓
+8. Image ready for air-gapped deployment
+```
+
+## Configuration
+
+### Environment File: utils/.env.local
+
+```bash
+HARBOR_URL=vtzkwl-bigdata-harbor01.vodacomtz.corp
+HARBOR_PROJECT=mlops
+HARBOR_USER=admin
+HARBOR_ADMIN_PASSWORD=your-password
+JUPYTER_VERSION=1.9.1
+BUILD_STAGE=standard
+```
+
+## Usage in Air-Gapped Environment
+
+### Kubernetes/Airflow Example
+
+```python
+from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
+
+# h2o AutoML task
+h2o_task = KubernetesPodOperator(
+    task_id='h2o_automl',
+    name='h2o-job',
+    namespace='airflow',
+    image='vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:cv-standard-20250109-120000',
+    cmds=['python', '-c'],
+    arguments=['''
+import h2o
+h2o.init()
+# Your h2o code here
+    '''],
+)
+
+# Oracle database task
+oracle_task = KubernetesPodOperator(
+    task_id='oracle_query',
+    name='oracle-job',
+    namespace='airflow',
+    image='vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:cv-standard-20250109-120000',
+    cmds=['python', '-c'],
+    arguments=['''
+import oracledb
+connection = oracledb.connect(
+    user="user",
+    password="pass",
+    dsn="host:port/service"
+)
+# Your Oracle code here
+    '''],
+)
+```
+
+## Verification
+
+During build, the Dockerfile automatically verifies:
+- ✅ Java is accessible and working
+- ✅ cx_Oracle imports successfully
+- ✅ oracledb imports successfully
+- ✅ h2o imports successfully
+
+Build will **FAIL** if any critical component is missing, ensuring robust deployment.
+
+## Troubleshooting
+
+### Oracle Instant Client Download Fails
+
+If wget fails to download Oracle client:
+
+1. Manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html
+2. Get file: `instantclient-basic-linux.x64-21.13.0.0.0dbru.zip`
+3. Place in `utils/custom-builds/`
+4. Update Dockerfile line 35-49:
+   ```dockerfile
+   # Replace wget with COPY
+   COPY instantclient-basic-linux.x64-21.13.0.0.0dbru.zip /tmp/oracle.zip
+   RUN mkdir -p /opt/oracle && \
+       cd /opt/oracle && \
+       unzip /tmp/oracle.zip && \
+       rm /tmp/oracle.zip && \
+       echo /opt/oracle/instantclient_21_13 > /etc/ld.so.conf.d/oracle-instantclient.conf && \
+       ldconfig
+   ```
+
+### Build Fails on Package Installation
+
+Check internet connectivity and PyPI access. All packages are downloaded from PyPI during build.
+
+### Image Too Large
+
+Standard build: ~4-5GB (acceptable for enterprise ML workloads)
+
+To reduce size:
+- Use minimal build (2-3GB)
+- Remove unused packages from requirements file
+
+## File Structure
+
+```
+utils/custom-builds/
+├── Dockerfile.jupyter                # Main build file with Java & Oracle
+├── build-jupyter-image.sh            # Build & push script
+├── requirements.minimal.txt          # ~2-3GB image
+├── requirements.standard.txt         # ~4-5GB image (DEFAULT)
+├── requirements.full.txt             # ~8-10GB image
+├── README.md                         # Complete documentation
+├── IMPLEMENTATION-SUMMARY.md         # This file
+└── utils/.env.template               # Configuration template
+```
+
+## Security Considerations
+
+- Base image from trusted Harbor registry
+- All packages pinned to specific versions
+- No credentials stored in image
+- Oracle client downloaded from official Oracle source
+- Java JRE from official Debian repositories
+
+## Maintenance
+
+### Updating Packages
+
+1. Edit appropriate requirements file
+2. Update version number
+3. Rebuild image
+4. Test in non-production first
+5. Deploy to production
+
+### Adding New Libraries
+
+1. Add to requirements file with pinned version
+2. Rebuild image
+3. New image automatically includes the library
+
+## Success Criteria
+
+✅ **Java JRE installed and accessible** → Fixes H2OStartupError
+✅ **Oracle Instant Client installed with libclntsh.so** → Fixes DPI-1047
+✅ **h2o imports successfully** → AutoML ready
+✅ **cx_Oracle and oracledb import successfully** → Oracle DB ready
+✅ **All critical packages present** → Full ML/Data Science stack
+✅ **Image builds and pushes to Harbor** → Air-gapped deployment ready
+
+## Support
+
+For issues during build or deployment:
+1. Check build logs for specific errors
+2. Verify Harbor credentials in `.env.local`
+3. Ensure base image is accessible
+4. Review Dockerfile verification output
+5. Consult README.md for detailed troubleshooting

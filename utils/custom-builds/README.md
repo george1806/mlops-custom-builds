@@ -115,7 +115,9 @@ For system-level dependencies or complex installations:
 - Core: Pandas, Scikit-learn
 - Visualization: Matplotlib, Seaborn
 - Data: OpenPyXL, SQLAlchemy
-- Databases: PostgreSQL, SQLAlchemy, Oracle
+- Databases: PostgreSQL, SQLAlchemy, Oracle (cx_Oracle, oracledb)
+- AutoML: h2o (requires Java JRE)
+- Object Storage: MinIO
 - Utilities: Papermill, pytest, ipywidgets
 
 ### Standard Stage
@@ -123,54 +125,73 @@ For system-level dependencies or complex installations:
 - Everything in Minimal, plus:
 - ML Libraries: XGBoost, LightGBM, CatBoost
 - MLOps: MLflow
-- Data Processing: Polars, PyArrow, SciPy
-- Advanced Viz: Plotly, Bokeh
+- Advanced Viz: Plotly
 - Time Series: statsmodels
-- Features: featuretools
-- API: FastAPI, Uvicorn
-- Databases: MongoDB, Redis (in addition to PostgreSQL and Oracle from Minimal)
+- Kubernetes: kubernetes client
+- Testing: hypothesis
 
 ### Full Stage
 **Complete ML/DL ecosystem**
 - Everything in Standard, plus:
 - Deep Learning: TensorFlow, PyTorch, TorchVision
 - MLOps: Weights & Biases, DVC, Great Expectations
+- Data Processing: Polars, PyArrow
+- Advanced Viz: Bokeh
 - Time Series: Prophet
-- Advanced Features: tsfresh
-- Optional (commented): NLP, Computer Vision, AutoML libraries
+- Feature Engineering: featuretools, tsfresh
+- Databases: MongoDB, Redis (in addition to PostgreSQL and Oracle)
+- API: FastAPI, Uvicorn
+- Optional (commented): NLP, Computer Vision libraries
 
-## Offline Environment Considerations
+## Air-Gapped Deployment Workflow
 
-For completely offline deployments:
+The build process and deployment are separated for air-gapped environments:
 
-### 1. Pre-download Base Image
+### On Internet-Connected Environment (Build Server)
 
-```bash
-# On a machine with internet access
-docker pull jupyter/scipy-notebook:latest
-docker save jupyter/scipy-notebook:latest -o jupyter-base.tar
+1. **Build the custom image** (downloads all dependencies during build):
+   ```bash
+   cd utils/custom-builds
+   BUILD_STAGE=minimal ./build-jupyter-image.sh
+   ```
 
-# Transfer to offline environment
-docker load -i jupyter-base.tar
-```
+2. **Image is pushed to Harbor** automatically by the build script:
+   - Harbor URL: `vtzkwl-bigdata-harbor01.vodacomtz.corp`
+   - Project: `mlops`
+   - Tag: `cv-minimal-YYYYMMDD-HHMMSS`
 
-### 2. Create Local Package Mirror
+### On Air-Gapped Environment (Production)
 
-```bash
-# Download all packages
-pip download -r requirements.jupyter.txt -d ./packages
+1. **Pull the pre-built image from Harbor**:
+   ```bash
+   docker pull vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:cv-minimal-20250109-120000
+   ```
 
-# Transfer packages directory to offline environment
-# Then modify Dockerfile to install from local directory:
-# COPY packages /tmp/packages
-# RUN pip install --no-index --find-links /tmp/packages -r /tmp/requirements.jupyter.txt
-```
+2. **Use in your Kubernetes/Airflow environment** - the image contains everything:
+   - h2o + Java JRE
+   - cx_Oracle + oracledb + Oracle Instant Client
+   - All Python packages
+   - Jupyter Lab with extensions
 
-### 3. Disable Base Image Pull
+### What Gets Built Into the Image
 
-```bash
-PULL_BASE_IMAGE=false ./build-jupyter-image.sh
-```
+During the build on the internet-connected machine, the Dockerfile:
+
+1. **Installs Java JRE** (OpenJDK 11) - for h2o
+2. **Downloads and installs Oracle Instant Client** (21c) - for cx_Oracle/oracledb
+3. **Installs all Python packages from PyPI**:
+   - Packages from requirements files
+   - h2o, cx_Oracle, oracledb
+   - Jupyter Lab extensions
+4. **Configures environment variables** for Java and Oracle
+
+The final image is completely self-contained and ready for air-gapped use.
+
+### Build Requirements (Internet-Connected Machine Only)
+
+- Docker with internet access
+- Access to Harbor registry
+- Sufficient disk space (~10GB for full build)
 
 ## Configuration Options
 
@@ -233,11 +254,70 @@ BUILD_STAGE=full ./build-jupyter-image.sh
    pip-compile requirements.minimal.txt
    ```
 
+### h2o Installation Fails
+
+1. **Check Java is installed:**
+   ```bash
+   docker run --rm <your-image> java -version
+   # Should show OpenJDK 11
+   ```
+
+2. **Verify h2o package:**
+   ```bash
+   docker run --rm <your-image> python -c "import h2o; print(h2o.__version__)"
+   ```
+
+3. **Common issue:** Java not in PATH
+   - Verify `JAVA_HOME` environment variable in Dockerfile
+
+### Oracle Instant Client Issues
+
+1. **cx_Oracle import fails:**
+   ```bash
+   # Check Oracle client installation
+   docker run --rm <your-image> ls -la /opt/oracle/instantclient_21_13
+
+   # Check LD_LIBRARY_PATH
+   docker run --rm <your-image> echo $LD_LIBRARY_PATH
+   ```
+
+2. **Missing Oracle Instant Client in offline build:**
+   - Ensure `offline-packages/oracle-client/instantclient-basic-linux*.zip` exists
+   - Download manually from Oracle website (requires account)
+   - See `offline-packages/oracle-client/README.txt` after running prepare script
+
+3. **Version mismatch:**
+   - If using different Oracle client version, update Dockerfile paths:
+     ```dockerfile
+     ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_XX_X:$LD_LIBRARY_PATH
+     ```
+
+### Oracle Instant Client Download Fails During Build
+
+If wget cannot download Oracle Instant Client automatically:
+
+1. **Download manually** (requires Oracle account):
+   - Visit: https://www.oracle.com/database/technologies/instant-client/downloads.html
+   - Download: `instantclient-basic-linux.x64-21.13.0.0.0dbru.zip`
+
+2. **Modify Dockerfile to use local file:**
+   ```dockerfile
+   # Replace the wget RUN command with:
+   COPY instantclient-basic-linux.x64-21.13.0.0.0dbru.zip /tmp/
+   RUN mkdir -p /opt/oracle && \
+       cd /opt/oracle && \
+       unzip /tmp/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+       rm /tmp/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip
+   ```
+
+3. **Rebuild the image**
+
 ### Image Too Large
 
-1. Remove unused packages from `requirements.jupyter.txt`
+1. Remove unused packages from requirements files
 2. Use multi-stage builds if needed
 3. Clean pip cache in Dockerfile (already done with `--no-cache-dir`)
+4. Consider using `minimal` stage instead of `full`
 
 ### Harbor Push Fails
 
@@ -245,12 +325,26 @@ BUILD_STAGE=full ./build-jupyter-image.sh
 2. Check network connectivity to Harbor
 3. Ensure project exists in Harbor:
    ```bash
-   curl -u admin:Harbor12345 https://harbor.local:30002/api/v2.0/projects
+   curl -k -u admin:password https://vtzkwl-bigdata-harbor01.vodacomtz.corp/api/v2.0/projects
    ```
 
 ### Cannot Pull Base Image
 
-For offline environments, ensure the base image is pre-loaded (see Offline Environment Considerations above)
+1. For offline environments, ensure base image is pre-loaded:
+   ```bash
+   docker images | grep jupyter
+   # Should show: vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:1.9.1
+   ```
+
+2. If missing, load from tar:
+   ```bash
+   docker load -i jupyter-base.tar
+   ```
+
+3. Or disable pull:
+   ```bash
+   PULL_BASE_IMAGE=false ./build-jupyter-image.sh
+   ```
 
 ## Maintenance
 

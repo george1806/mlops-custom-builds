@@ -12,7 +12,41 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     libssl-dev \
     vim \
+    wget \
+    unzip \
+    libaio-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Java JRE for h2o
+RUN apt-get update && apt-get install -y \
+    openjdk-11-jre-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+ENV PATH=$JAVA_HOME/bin:$PATH
+
+# Install Oracle Instant Client for cx_Oracle and oracledb
+# Downloads during build (internet required) - final image contains everything for air-gapped use
+ARG ORACLE_CLIENT_VERSION=21_13
+ENV ORACLE_HOME=/opt/oracle
+ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$LD_LIBRARY_PATH
+ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
+
+RUN mkdir -p /opt/oracle && \
+    cd /opt/oracle && \
+    (wget --timeout=30 --tries=3 \
+        https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
+    { echo "ERROR: Failed to download Oracle Instant Client."; \
+      echo "This is required for cx_Oracle and oracledb."; \
+      echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
+      echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
+      exit 1; }) && \
+    unzip instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+    rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+    echo /opt/oracle/instantclient_21_13 > /etc/ld.so.conf.d/oracle-instantclient.conf && \
+    ldconfig && \
+    echo "Oracle Instant Client installed successfully" && \
+    ls -lh /opt/oracle/instantclient_21_13/libclntsh.so*
 
 # Switch back to jovyan user
 USER ${NB_UID}
@@ -21,7 +55,8 @@ USER ${NB_UID}
 ARG REQUIREMENTS_FILE=requirements.minimal.txt
 COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
 
-# Install Python packages from requirements file and Jupyter extensions in one layer
+# Install Python packages from PyPI (internet required during build)
+# Final image will contain all packages for air-gapped deployment
 RUN pip install --no-cache-dir -r /tmp/requirements.txt && \
     pip install --no-cache-dir \
     black \
@@ -34,9 +69,22 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && \
 # Set working directory
 WORKDIR /home/jovyan/work
 
+# Verify installations (run as jovyan user)
+RUN echo "Verifying installations..." && \
+    java -version && \
+    python -c "import sys; print(f'Python: {sys.version}')" && \
+    python -c "import cx_Oracle; print(f'cx_Oracle: {cx_Oracle.version}')" && \
+    python -c "import oracledb; print(f'oracledb: {oracledb.__version__}')" && \
+    python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
+    echo "✅ All critical components verified successfully!"
+
 # Labels
 LABEL maintainer="MLOps Team"
-LABEL description="Custom Jupyter notebook for offline MLOps with comprehensive data science stack"
+LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle support, and comprehensive data science stack"
+LABEL java.version="OpenJDK 11"
+LABEL oracle.client="21.13"
+LABEL h2o.version="3.46.0.2"
+LABEL includes="h2o,cx_Oracle,oracledb,Java-JRE-11,Oracle-Instant-Client-21c"
 
 # Default command
 CMD ["start-notebook.sh"]

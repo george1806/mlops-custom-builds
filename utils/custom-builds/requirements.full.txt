@@ -91,6 +91,5 @@ prophet==1.1.5
 # albumentations==1.4.0
 # pillow==10.2.0
 
-# AutoML (Optional - very large)
-# auto-sklearn==0.15.0
-h2o==3.46.0.5
+# AutoML
+h2o==3.46.0.2
