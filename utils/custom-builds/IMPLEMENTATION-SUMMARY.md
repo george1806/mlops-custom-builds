@@ -19,6 +19,30 @@ DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 ```
 **Solution:** Oracle Instant Client 21c installed with `LD_LIBRARY_PATH` configured and `ldconfig` executed.
 
+### Error 3: Oracle Client Path Not Found (DPI-1047) - Air-Gapped Deployment
+```
+DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
+"/opt/oracle/lib/libclntsh.so: cannot open shared object file"
+```
+**Root Cause:** cx_Oracle looking for libraries at `/opt/oracle/lib/` but files installed at `/opt/oracle/instantclient_21_13/`
+
+**Solution:**
+- Created symbolic links from instantclient directory to `/opt/oracle/lib/`
+- Added `/opt/oracle/lib` to `LD_LIBRARY_PATH`
+- Runtime initialization script ensures environment variables set on container start
+
+### Error 4: H2O Version Mismatch
+```
+H2OResponseError: Server error java.lang.IllegalArgumentException:
+Error: Found version 3.36.1.2, but running version 3.46.0.2
+```
+**Root Cause:** Cached h2o data from previous version persisting between container restarts
+
+**Solution:**
+- Clean h2o cache during image build
+- Runtime initialization script removes h2o cache on every container start
+- Prevents version conflicts in air-gapped environment
+
 ## Architecture
 
 ### Build Environment: Internet-Connected
@@ -50,8 +74,17 @@ ENV PATH=$JAVA_HOME/bin:$PATH
 
 # Oracle Instant Client for cx_Oracle/oracledb
 ENV ORACLE_HOME=/opt/oracle
-ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_21_13:$LD_LIBRARY_PATH
+ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_21_13:$ORACLE_HOME/lib:$LD_LIBRARY_PATH
 ENV PATH=$ORACLE_HOME/instantclient_21_13:$PATH
+
+# Symbolic links for Oracle library compatibility
+RUN mkdir -p /opt/oracle/lib && \
+    ln -s /opt/oracle/instantclient_21_13/libclntsh.so /opt/oracle/lib/libclntsh.so && \
+    ln -s /opt/oracle/instantclient_21_13/libclntsh.so.21.1 /opt/oracle/lib/libclntsh.so.21.1
+
+# Runtime initialization script
+# Cleans h2o cache and sets environment variables on container start
+CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
 ```
 
 ### 2. build-jupyter-image.sh
@@ -205,6 +238,47 @@ If wget fails to download Oracle client:
        ldconfig
    ```
 
+### Oracle DPI-1047 Error in Air-Gapped Environment
+
+**Symptoms:** Image builds successfully but cx_Oracle fails with DPI-1047 when running in Kubernetes/Airflow
+
+**Cause:** Library path mismatch - cx_Oracle expects `/opt/oracle/lib/libclntsh.so`
+
+**Fix Applied:** Symbolic links and dual path configuration in Dockerfile (see Error 3 above)
+
+**Manual verification in running container:**
+```bash
+# Check if libraries exist
+ls -l /opt/oracle/instantclient_21_13/libclntsh.so*
+ls -l /opt/oracle/lib/libclntsh.so*
+
+# Check environment variables
+echo $LD_LIBRARY_PATH
+echo $ORACLE_HOME
+
+# Test import
+python -c "import cx_Oracle; print(cx_Oracle.version)"
+```
+
+### H2O Version Conflict in Air-Gapped Environment
+
+**Symptoms:** H2O starts but throws version mismatch error (e.g., found 3.36.1.2 but running 3.46.0.2)
+
+**Cause:** Persistent h2o cache directory containing old version metadata
+
+**Fix Applied:** Runtime initialization script cleans cache on every container start
+
+**Manual fix if needed:**
+```bash
+# In running container or notebook
+rm -rf ~/.h2o
+rm -rf /tmp/h2o-*
+
+# Then restart h2o
+import h2o
+h2o.init()
+```
+
 ### Build Fails on Package Installation
 
 Check internet connectivity and PyPI access. All packages are downloaded from PyPI during build.
@@ -258,7 +332,9 @@ utils/custom-builds/
 ## Success Criteria
 
 ✅ **Java JRE installed and accessible** → Fixes H2OStartupError
-✅ **Oracle Instant Client installed with libclntsh.so** → Fixes DPI-1047
+✅ **Oracle Instant Client installed with libclntsh.so** → Fixes initial DPI-1047
+✅ **Oracle library paths configured with symlinks** → Fixes air-gapped DPI-1047
+✅ **Runtime init script cleans h2o cache** → Fixes version mismatch errors
 ✅ **h2o imports successfully** → AutoML ready
 ✅ **cx_Oracle and oracledb import successfully** → Oracle DB ready
 ✅ **All critical packages present** → Full ML/Data Science stack
