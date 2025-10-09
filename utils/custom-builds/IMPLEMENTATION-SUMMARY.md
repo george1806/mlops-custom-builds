@@ -19,7 +19,18 @@ DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 ```
 **Solution:** Oracle Instant Client 21c installed with `LD_LIBRARY_PATH` configured and `ldconfig` executed.
 
-### Error 3: Oracle Client Path Not Found (DPI-1047) - Air-Gapped Deployment
+### Error 3: Missing libaio Runtime Library (DPI-1047)
+```
+DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
+"libaio.so.1: cannot open shared object file: No such file or directory"
+```
+**Root Cause:** Oracle Instant Client requires `libaio1` runtime library, but only `libaio-dev` was installed
+
+**Solution:**
+- Installed both `libaio1` (runtime library) and `libaio-dev` (development headers)
+- `libaio1` provides the `libaio.so.1` shared library required by Oracle Instant Client at runtime
+
+### Error 4: Oracle Client Path Not Found (DPI-1047) - Air-Gapped Deployment
 ```
 DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 "/opt/oracle/lib/libclntsh.so: cannot open shared object file"
@@ -31,7 +42,7 @@ DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 - Added `/opt/oracle/lib` to `LD_LIBRARY_PATH`
 - Runtime initialization script ensures environment variables set on container start
 
-### Error 4: H2O Version Mismatch
+### Error 5: H2O Version Mismatch
 ```
 H2OResponseError: Server error java.lang.IllegalArgumentException:
 Error: Found version 3.36.1.2, but running version 3.46.0.2
@@ -238,13 +249,35 @@ If wget fails to download Oracle client:
        ldconfig
    ```
 
+### Missing libaio Library Error
+
+**Symptoms:** cx_Oracle fails with "libaio.so.1: cannot open shared object file" when trying to connect to Oracle database
+
+**Cause:** Oracle Instant Client requires the `libaio1` runtime library, which provides `libaio.so.1`
+
+**Fix Applied:** Added `libaio1` package installation in Dockerfile (see Error 3 above)
+
+**Manual verification in running container:**
+```bash
+# Check if libaio is installed
+dpkg -l | grep libaio
+# Should show: libaio1 and libaio-dev
+
+# Check if library file exists
+ls -l /lib/x86_64-linux-gnu/libaio.so*
+# Should show: libaio.so.1
+
+# Test Oracle connection
+python -c "import cx_Oracle; print('cx_Oracle loaded successfully')"
+```
+
 ### Oracle DPI-1047 Error in Air-Gapped Environment
 
 **Symptoms:** Image builds successfully but cx_Oracle fails with DPI-1047 when running in Kubernetes/Airflow
 
 **Cause:** Library path mismatch - cx_Oracle expects `/opt/oracle/lib/libclntsh.so`
 
-**Fix Applied:** Symbolic links and dual path configuration in Dockerfile (see Error 3 above)
+**Fix Applied:** Symbolic links and dual path configuration in Dockerfile (see Error 4 above)
 
 **Manual verification in running container:**
 ```bash
@@ -333,6 +366,7 @@ utils/custom-builds/
 
 ✅ **Java JRE installed and accessible** → Fixes H2OStartupError
 ✅ **Oracle Instant Client installed with libclntsh.so** → Fixes initial DPI-1047
+✅ **libaio1 runtime library installed** → Fixes libaio.so.1 missing error
 ✅ **Oracle library paths configured with symlinks** → Fixes air-gapped DPI-1047
 ✅ **Runtime init script cleans h2o cache** → Fixes version mismatch errors
 ✅ **h2o imports successfully** → AutoML ready

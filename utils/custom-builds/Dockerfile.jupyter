@@ -15,7 +15,9 @@ RUN apt-get update && apt-get install -y \
     wget \
     unzip \
     libaio-dev \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* && \
+    ln -s /lib/x86_64-linux-gnu/libaio.so.1t64 /lib/x86_64-linux-gnu/libaio.so.1 && \
+    ldconfig
 
 # Install Java JRE for h2o
 RUN apt-get update && apt-get install -y \
@@ -50,7 +52,9 @@ RUN mkdir -p /opt/oracle && \
     ldconfig && \
     echo "Oracle Instant Client installed successfully" && \
     ls -lh /opt/oracle/instantclient_21_13/libclntsh.so* && \
-    ls -lh /opt/oracle/lib/
+    ls -lh /opt/oracle/lib/ && \
+    echo "Verifying libaio availability..." && \
+    ldconfig -p | grep libaio || echo "WARNING: libaio not found in ldconfig"
 
 # Create runtime initialization script for h2o and Oracle (as root)
 RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
