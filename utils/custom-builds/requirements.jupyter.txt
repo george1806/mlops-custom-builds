@@ -35,6 +35,8 @@ psycopg2-binary==2.9.9
 pymongo==4.6.2
 sqlalchemy==2.0.28
 redis==5.0.3
+cx_Oracle==8.3.0
+oracledb==2.1.1
 
 # API & Web
 requests==2.31.0

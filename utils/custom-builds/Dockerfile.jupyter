@@ -29,7 +29,7 @@ ENV PATH=$JAVA_HOME/bin:$PATH
 # Downloads during build (internet required) - final image contains everything for air-gapped use
 ARG ORACLE_CLIENT_VERSION=21_13
 ENV ORACLE_HOME=/opt/oracle
-ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$LD_LIBRARY_PATH
+ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$ORACLE_HOME/lib:$LD_LIBRARY_PATH
 ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
 
 RUN mkdir -p /opt/oracle && \
@@ -43,10 +43,23 @@ RUN mkdir -p /opt/oracle && \
       exit 1; }) && \
     unzip instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
     rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+    mkdir -p /opt/oracle/lib && \
+    ln -s /opt/oracle/instantclient_21_13/libclntsh.so /opt/oracle/lib/libclntsh.so && \
+    ln -s /opt/oracle/instantclient_21_13/libclntsh.so.21.1 /opt/oracle/lib/libclntsh.so.21.1 && \
     echo /opt/oracle/instantclient_21_13 > /etc/ld.so.conf.d/oracle-instantclient.conf && \
     ldconfig && \
     echo "Oracle Instant Client installed successfully" && \
-    ls -lh /opt/oracle/instantclient_21_13/libclntsh.so*
+    ls -lh /opt/oracle/instantclient_21_13/libclntsh.so* && \
+    ls -lh /opt/oracle/lib/
+
+# Create runtime initialization script for h2o and Oracle (as root)
+RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
+    echo '# Clean h2o cache on container start to prevent version conflicts' >> /usr/local/bin/init-runtime.sh && \
+    echo 'rm -rf /home/jovyan/.h2o 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
+    echo 'rm -rf /tmp/h2o-* 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_13:/opt/oracle/lib:$LD_LIBRARY_PATH' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export ORACLE_HOME=/opt/oracle' >> /usr/local/bin/init-runtime.sh && \
+    chmod +x /usr/local/bin/init-runtime.sh
 
 # Switch back to jovyan user
 USER ${NB_UID}
@@ -64,7 +77,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt && \
     jupyterlab-git \
     jupyterlab-lsp \
     jupyterlab_code_formatter \
-    python-lsp-server[all]
+    python-lsp-server[all] && \
+    rm -rf /home/jovyan/.h2o 2>/dev/null || true
 
 # Set working directory
 WORKDIR /home/jovyan/work
@@ -86,5 +100,5 @@ LABEL oracle.client="21.13"
 LABEL h2o.version="3.46.0.2"
 LABEL includes="h2o,cx_Oracle,oracledb,Java-JRE-11,Oracle-Instant-Client-21c"
 
-# Default command
-CMD ["start-notebook.sh"]
+# Default command - run init script then start notebook
+CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
