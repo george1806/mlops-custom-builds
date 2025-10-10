@@ -7,49 +7,62 @@ Robust implementation for building custom Jupyter images with **h2o**, **Oracle 
 ## Problem Solved
 
 ### Error 1: H2OStartupError
+
 ```
 H2OStartupError: Cannot find Java. Please install the latest JRE
 ```
+
 **Solution:** OpenJDK 11 JRE installed in image with proper `JAVA_HOME` and `PATH` configuration.
 
 ### Error 2: Oracle Client Missing
+
 ```
 DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 "libclntsh.so: cannot open shared object file: No such file or directory"
 ```
+
 **Solution:** Oracle Instant Client 21c installed with `LD_LIBRARY_PATH` configured and `ldconfig` executed.
 
 ### Error 3: Missing libaio Runtime Library (DPI-1047)
+
 ```
 DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 "libaio.so.1: cannot open shared object file: No such file or directory"
 ```
+
 **Root Cause:** Oracle Instant Client requires `libaio1` runtime library, but only `libaio-dev` was installed
 
 **Solution:**
+
 - Installed both `libaio1` (runtime library) and `libaio-dev` (development headers)
 - `libaio1` provides the `libaio.so.1` shared library required by Oracle Instant Client at runtime
 
 ### Error 4: Oracle Client Path Not Found (DPI-1047) - Air-Gapped Deployment
+
 ```
 DatabaseError: DPI-1047: Cannot locate a 64-bit Oracle Client library:
 "/opt/oracle/lib/libclntsh.so: cannot open shared object file"
 ```
+
 **Root Cause:** cx_Oracle looking for libraries at `/opt/oracle/lib/` but files installed at `/opt/oracle/instantclient_21_13/`
 
 **Solution:**
+
 - Created symbolic links from instantclient directory to `/opt/oracle/lib/`
 - Added `/opt/oracle/lib` to `LD_LIBRARY_PATH`
 - Runtime initialization script ensures environment variables set on container start
 
 ### Error 5: H2O Version Mismatch
+
 ```
 H2OResponseError: Server error java.lang.IllegalArgumentException:
-Error: Found version 3.36.1.2, but running version 3.46.0.2
+Error: Found version 3.36.1.2, but running version 3.36.1.2
 ```
+
 **Root Cause:** Cached h2o data from previous version persisting between container restarts
 
 **Solution:**
+
 - Clean h2o cache during image build
 - Runtime initialization script removes h2o cache on every container start
 - Prevents version conflicts in air-gapped environment
@@ -57,11 +70,13 @@ Error: Found version 3.36.1.2, but running version 3.46.0.2
 ## Architecture
 
 ### Build Environment: Internet-Connected
+
 - Downloads all dependencies (Python packages, Java, Oracle client)
 - Builds complete Docker image
 - Pushes to Harbor registry
 
 ### Deployment Environment: Air-Gapped
+
 - Pulls pre-built image from Harbor
 - Image contains everything needed (no internet required)
 - Ready to use in Kubernetes/Airflow
@@ -69,7 +84,9 @@ Error: Found version 3.36.1.2, but running version 3.46.0.2
 ## Key Components
 
 ### 1. Dockerfile.jupyter
+
 **What it does:**
+
 - Installs system dependencies (build tools, libraries)
 - Installs **Java JRE (OpenJDK 11)** for h2o
 - Downloads and installs **Oracle Instant Client 21c** for cx_Oracle/oracledb
@@ -78,6 +95,7 @@ Error: Found version 3.36.1.2, but running version 3.46.0.2
 - Verifies installations during build
 
 **Critical configurations:**
+
 ```dockerfile
 # Java for h2o
 ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
@@ -99,7 +117,9 @@ CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
 ```
 
 ### 2. build-jupyter-image.sh
+
 **What it does:**
+
 - Loads configuration from `utils/.env.local`
 - Logs into Harbor registry
 - Pulls base image (vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/jupyter:1.9.1)
@@ -107,6 +127,7 @@ CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
 - Pushes to Harbor with timestamped tag
 
 **Usage:**
+
 ```bash
 cd utils/custom-builds
 ./build-jupyter-image.sh
@@ -115,7 +136,8 @@ cd utils/custom-builds
 ### 3. Requirements Files
 
 #### All Stages Include (Minimal, Standard, Full):
-- **h2o 3.46.0.2** - AutoML framework
+
+- **h2o 3.36.1.2** - AutoML framework
 - **cx_Oracle 8.3.0** - Legacy Oracle driver
 - **oracledb 2.1.1** - Modern Oracle driver
 - **pandas, numpy, scikit-learn** - Core data science
@@ -124,7 +146,9 @@ cd utils/custom-builds
 - **jupyterlab-git** - Jupyter extension
 
 #### Standard Build (Recommended - Default):
+
 Everything in minimal, PLUS:
+
 - **xgboost, lightgbm, catboost** - Gradient boosting
 - **scipy** - Scientific computing
 - **statsmodels** - Statistical models
@@ -133,7 +157,9 @@ Everything in minimal, PLUS:
 - **kubernetes** - K8s client
 
 #### Full Build:
+
 Everything in standard, PLUS:
+
 - **TensorFlow, PyTorch** - Deep learning
 - **DVC, Great Expectations** - MLOps tools
 - **Polars, PyArrow** - Fast data processing
@@ -221,6 +247,7 @@ connection = oracledb.connect(
 ## Verification
 
 During build, the Dockerfile automatically verifies:
+
 - ✅ Java is accessible and working
 - ✅ cx_Oracle imports successfully
 - ✅ oracledb imports successfully
@@ -258,6 +285,7 @@ If wget fails to download Oracle client:
 **Fix Applied:** Added `libaio1` package installation in Dockerfile (see Error 3 above)
 
 **Manual verification in running container:**
+
 ```bash
 # Check if libaio is installed
 dpkg -l | grep libaio
@@ -280,6 +308,7 @@ python -c "import cx_Oracle; print('cx_Oracle loaded successfully')"
 **Fix Applied:** Symbolic links and dual path configuration in Dockerfile (see Error 4 above)
 
 **Manual verification in running container:**
+
 ```bash
 # Check if libraries exist
 ls -l /opt/oracle/instantclient_21_13/libclntsh.so*
@@ -295,13 +324,14 @@ python -c "import cx_Oracle; print(cx_Oracle.version)"
 
 ### H2O Version Conflict in Air-Gapped Environment
 
-**Symptoms:** H2O starts but throws version mismatch error (e.g., found 3.36.1.2 but running 3.46.0.2)
+**Symptoms:** H2O starts but throws version mismatch error (e.g., found 3.36.1.2 but running 3.36.1.2)
 
 **Cause:** Persistent h2o cache directory containing old version metadata
 
 **Fix Applied:** Runtime initialization script cleans cache on every container start
 
 **Manual fix if needed:**
+
 ```bash
 # In running container or notebook
 rm -rf ~/.h2o
@@ -321,6 +351,7 @@ Check internet connectivity and PyPI access. All packages are downloaded from Py
 Standard build: ~4-5GB (acceptable for enterprise ML workloads)
 
 To reduce size:
+
 - Use minimal build (2-3GB)
 - Remove unused packages from requirements file
 
@@ -377,6 +408,7 @@ utils/custom-builds/
 ## Support
 
 For issues during build or deployment:
+
 1. Check build logs for specific errors
 2. Verify Harbor credentials in `.env.local`
 3. Ensure base image is accessible

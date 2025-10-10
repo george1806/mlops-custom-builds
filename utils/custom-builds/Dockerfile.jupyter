@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y \
 ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
 
-# Install Oracle Instant Client for cx_Oracle and oracledb
+# Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
 ARG ORACLE_CLIENT_VERSION=21_13
 ENV ORACLE_HOME=/opt/oracle
@@ -36,15 +36,29 @@ ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
 
 RUN mkdir -p /opt/oracle && \
     cd /opt/oracle && \
+    # Download Oracle Instant Client Basic
     (wget --timeout=30 --tries=3 \
-        https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
+    https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
     { echo "ERROR: Failed to download Oracle Instant Client."; \
-      echo "This is required for cx_Oracle and oracledb."; \
-      echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
-      echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
-      exit 1; }) && \
+    echo "This is required for cx_Oracle and oracledb."; \
+    echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
+    echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
+    exit 1; }) && \
+    # Download Oracle SQL*Plus
+    (wget --timeout=30 --tries=3 \
+    https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip || \
+    { echo "WARNING: Failed to download Oracle SQL*Plus."; \
+    echo "SQL*Plus is optional but recommended for database administration."; \
+    echo "Continuing without SQL*Plus..."; }) && \
+    # Extract Basic client
     unzip instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
     rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+    # Extract SQL*Plus if downloaded
+    if [ -f instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip ]; then \
+        unzip -o instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
+        rm instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
+        echo "SQL*Plus installed successfully"; \
+    fi && \
     mkdir -p /opt/oracle/lib && \
     ln -s /opt/oracle/instantclient_21_13/libclntsh.so /opt/oracle/lib/libclntsh.so && \
     ln -s /opt/oracle/instantclient_21_13/libclntsh.so.21.1 /opt/oracle/lib/libclntsh.so.21.1 && \
@@ -94,6 +108,7 @@ RUN echo "Verifying installations..." && \
     python -c "import cx_Oracle; print(f'cx_Oracle: {cx_Oracle.version}')" && \
     python -c "import oracledb; print(f'oracledb: {oracledb.__version__}')" && \
     python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
+    (sqlplus -V 2>/dev/null && echo "SQL*Plus: Available" || echo "SQL*Plus: Not installed (optional)") && \
     echo "✅ All critical components verified successfully!"
 
 # Labels
@@ -101,8 +116,8 @@ LABEL maintainer="MLOps Team"
 LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle support, and comprehensive data science stack"
 LABEL java.version="OpenJDK 11"
 LABEL oracle.client="21.13"
-LABEL h2o.version="3.46.0.2"
-LABEL includes="h2o,cx_Oracle,oracledb,Java-JRE-11,Oracle-Instant-Client-21c"
+LABEL h2o.version="3.36.1.2"
+LABEL includes="h2o,cx_Oracle,oracledb,Java-JRE-11,Oracle-Instant-Client-21c,SQL*Plus"
 
 # Default command - run init script then start notebook
 CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
