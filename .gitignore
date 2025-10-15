@@ -6,3 +6,4 @@ apps/*/certs/*
 .claude/utils/.env.local
 utils/.env.local
 .claude
+examples/*
