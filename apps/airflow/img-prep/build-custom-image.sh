@@ -37,6 +37,7 @@ echo "$HARBOR_ADMIN_PASSWORD" | docker login "$HARBOR_URL" -u "$HARBOR_USER" --p
 echo "🔨 Building custom Airflow image..."
 cd "$SCRIPT_DIR"
 docker build \
+    --build-arg BASE_IMAGE="$BASE_IMAGE" \
     --tag "$CUSTOM_IMAGE" \
     --label "build-date=$BUILD_DATE" \
     --label "base-image=$BASE_IMAGE" \

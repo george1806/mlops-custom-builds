@@ -1,7 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-NS=airflow
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="${APP_DIR}/.env.local"
+
+# Load environment variables
+[[ -f "$ENV_FILE" ]] || { echo "❌ Missing .env.local"; exit 1; }
+set -a; source "$ENV_FILE"; set +a
+
+NS="${AIRFLOW_NAMESPACE}"
 JOB_NAME="${AIRFLOW_RELEASE}-migrate-database"
 
 echo "🔹 Patching securityContext for Airflow components in namespace: $NS"
@@ -65,7 +72,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: migrate
-        image: vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/airflow:3.0.2-oauth
+        image: ${HARBOR_URL}/${HARBOR_PROJECT}/airflow:${AIRFLOW_TAG}-oauth
         imagePullPolicy: IfNotPresent
         securityContext:
           runAsNonRoot: true

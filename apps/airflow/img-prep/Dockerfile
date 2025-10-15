@@ -1,6 +1,8 @@
 # Custom Airflow image with OAuth dependencies for Keycloak integration
 # Base image from Harbor registry
-FROM harbor.local:30002/mlops/airflow:3.0.2
+# Use build args to pass dynamic values: docker build --build-arg BASE_IMAGE=<image> ...
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
 
 # Switch to root for package installation
 USER root
