@@ -1,6 +1,8 @@
 # Custom Airflow image with OAuth dependencies for Keycloak integration
 # Base image from Harbor registry
-FROM harbor.local:30002/mlops/airflow:3.0.2
+# Use build args to pass dynamic values: docker build --build-arg BASE_IMAGE=<image> ...
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
 
 # Switch to root for package installation
 USER root
@@ -38,12 +40,12 @@ ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
 RUN mkdir -p /opt/oracle && \
     cd /opt/oracle && \
     (wget --timeout=30 --tries=3 \
-        https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
+    https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
     { echo "ERROR: Failed to download Oracle Instant Client."; \
-      echo "This is required for cx_Oracle and oracledb."; \
-      echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
-      echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
-      exit 1; }) && \
+    echo "This is required for cx_Oracle and oracledb."; \
+    echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
+    echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
+    exit 1; }) && \
     unzip instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
     rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
     mkdir -p /opt/oracle/lib && \

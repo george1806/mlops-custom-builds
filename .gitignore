@@ -5,3 +5,7 @@ apps/*/certs/*
 .tempz.md
 .claude/utils/.env.local
 utils/.env.local
+.claude
+examples/*
+.claude/utils/.env.local
+utils/.env.local
