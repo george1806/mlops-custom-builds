@@ -20,6 +20,7 @@ psycopg2-binary==2.9.9
 sqlalchemy==2.0.28
 oracledb==2.1.1
 cx-Oracle==8.3.0
+trino==0.329.0
 
 # API & Web
 requests==2.31.0

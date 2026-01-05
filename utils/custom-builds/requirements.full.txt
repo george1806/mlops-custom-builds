@@ -42,6 +42,7 @@ sqlalchemy==2.0.28
 redis==5.0.3
 oracledb==2.1.1
 cx-Oracle==8.3.0
+trino==0.329.0
 
 # API & Web
 requests==2.31.0
