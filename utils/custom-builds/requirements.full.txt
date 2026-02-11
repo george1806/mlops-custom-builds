@@ -94,3 +94,6 @@ prophet==1.1.5
 
 # AutoML
 h2o==3.36.1.2
+
+# Big Data / Distributed Computing
+pyspark==3.5.3

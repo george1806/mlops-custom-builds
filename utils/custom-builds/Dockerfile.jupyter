@@ -27,6 +27,23 @@ RUN apt-get update && apt-get install -y \
 ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
 
+# Install Apache Spark
+ARG SPARK_VERSION=3.5.3
+ARG HADOOP_VERSION=3
+ENV SPARK_HOME=/opt/spark
+ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
+ENV PYSPARK_PYTHON=python3
+ENV PYSPARK_DRIVER_PYTHON=python3
+
+RUN mkdir -p /opt/spark && \
+    cd /opt && \
+    wget --timeout=60 --tries=3 \
+    https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz && \
+    tar -xzf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz && \
+    mv spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}/* /opt/spark/ && \
+    rm -rf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} && \
+    echo "Apache Spark ${SPARK_VERSION} installed successfully"
+
 # Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
 ARG ORACLE_CLIENT_VERSION=21_13
@@ -70,13 +87,17 @@ RUN mkdir -p /opt/oracle && \
     echo "Verifying libaio availability..." && \
     ldconfig -p | grep libaio || echo "WARNING: libaio not found in ldconfig"
 
-# Create runtime initialization script for h2o and Oracle (as root)
+# Create runtime initialization script for h2o, Oracle, and Spark (as root)
 RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
     echo '# Clean h2o cache on container start to prevent version conflicts' >> /usr/local/bin/init-runtime.sh && \
     echo 'rm -rf /home/jovyan/.h2o 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
     echo 'rm -rf /tmp/h2o-* 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
     echo 'export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_13:/opt/oracle/lib:$LD_LIBRARY_PATH' >> /usr/local/bin/init-runtime.sh && \
     echo 'export ORACLE_HOME=/opt/oracle' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export SPARK_HOME=/opt/spark' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export PYSPARK_PYTHON=python3' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export PYSPARK_DRIVER_PYTHON=python3' >> /usr/local/bin/init-runtime.sh && \
     chmod +x /usr/local/bin/init-runtime.sh
 
 # Switch back to jovyan user
@@ -109,17 +130,20 @@ RUN echo "Verifying installations..." && \
     python -c "import oracledb; print(f'oracledb: {oracledb.__version__}')" && \
     python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
     python -c "import trino; print(f'trino: {trino.__version__}')" && \
+    python -c "import pyspark; print(f'pyspark: {pyspark.__version__}')" && \
+    $SPARK_HOME/bin/spark-submit --version 2>&1 | head -3 && \
     (sqlplus -V 2>/dev/null && echo "SQL*Plus: Available" || echo "SQL*Plus: Not installed (optional)") && \
     echo "✅ All critical components verified successfully!"
 
 # Labels
 LABEL maintainer="MLOps Team"
-LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle, Trino support, and comprehensive data science stack"
+LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle, Trino, Spark support, and comprehensive data science stack"
 LABEL java.version="OpenJDK 11"
 LABEL oracle.client="21.13"
 LABEL h2o.version="3.36.1.2"
 LABEL trino.version="0.329.0"
-LABEL includes="h2o,cx_Oracle,oracledb,trino,Java-JRE-11,Oracle-Instant-Client-21c,SQL*Plus"
+LABEL spark.version="3.5.3"
+LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,Java-JRE-11,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark"
 
 # Default command - run init script then start notebook
 CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]
