@@ -19,16 +19,16 @@ RUN apt-get update && apt-get install -y \
     ln -s /lib/x86_64-linux-gnu/libaio.so.1t64 /lib/x86_64-linux-gnu/libaio.so.1 && \
     ldconfig
 
-# Install Java JRE for h2o
+# Install Java JRE for h2o and Spark (Java 17 required for modern Spark/Iceberg)
 RUN apt-get update && apt-get install -y \
-    openjdk-11-jre-headless \
+    openjdk-17-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
-ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
 
 # Install Apache Spark
-ARG SPARK_VERSION=3.5.3
+ARG SPARK_VERSION=3.2.4
 ARG HADOOP_VERSION=3
 ENV SPARK_HOME=/opt/spark
 ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
@@ -43,6 +43,18 @@ RUN mkdir -p /opt/spark && \
     mv spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}/* /opt/spark/ && \
     rm -rf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} && \
     echo "Apache Spark ${SPARK_VERSION} installed successfully"
+
+# Install Apache Iceberg Spark Runtime JAR into Spark jars directory
+# Iceberg 1.4.x is the last series supporting Spark 3.2.x (1.5.0+ dropped Spark 3.2)
+# Artifact naming: iceberg-spark-runtime-{spark_major.minor}_{scala_version}
+# Spark auto-loads all JARs placed in $SPARK_HOME/jars at startup - no config required
+ARG ICEBERG_VERSION=1.4.3
+RUN SPARK_SHORT=$(echo "${SPARK_VERSION}" | cut -d. -f1-2) && \
+    ICEBERG_JAR="iceberg-spark-runtime-${SPARK_SHORT}_2.12-${ICEBERG_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-${SPARK_SHORT}_2.12/${ICEBERG_VERSION}/${ICEBERG_JAR}" \
+    -O "${SPARK_HOME}/jars/${ICEBERG_JAR}" && \
+    echo "Apache Iceberg ${ICEBERG_VERSION} JAR installed in ${SPARK_HOME}/jars/"
 
 # Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
@@ -72,9 +84,9 @@ RUN mkdir -p /opt/oracle && \
     rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
     # Extract SQL*Plus if downloaded
     if [ -f instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip ]; then \
-        unzip -o instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
-        rm instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
-        echo "SQL*Plus installed successfully"; \
+    unzip -o instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
+    rm instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
+    echo "SQL*Plus installed successfully"; \
     fi && \
     mkdir -p /opt/oracle/lib && \
     ln -s /opt/oracle/instantclient_21_13/libclntsh.so /opt/oracle/lib/libclntsh.so && \
@@ -131,6 +143,7 @@ RUN echo "Verifying installations..." && \
     python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
     python -c "import trino; print(f'trino: {trino.__version__}')" && \
     python -c "import pyspark; print(f'pyspark: {pyspark.__version__}')" && \
+    python -c "from pysparkling import H2OContext; print('pysparkling: OK')" && \
     $SPARK_HOME/bin/spark-submit --version 2>&1 | head -3 && \
     (sqlplus -V 2>/dev/null && echo "SQL*Plus: Available" || echo "SQL*Plus: Not installed (optional)") && \
     echo "✅ All critical components verified successfully!"
@@ -138,12 +151,14 @@ RUN echo "Verifying installations..." && \
 # Labels
 LABEL maintainer="MLOps Team"
 LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle, Trino, Spark support, and comprehensive data science stack"
-LABEL java.version="OpenJDK 11"
+LABEL java.version="OpenJDK 17"
 LABEL oracle.client="21.13"
 LABEL h2o.version="3.36.1.2"
 LABEL trino.version="0.329.0"
-LABEL spark.version="3.5.3"
-LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,Java-JRE-11,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark"
+LABEL spark.version="3.2.4"
+LABEL pysparkling.version="3.36.1.5.post1"
+LABEL iceberg.version="1.4.3"
+LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,pysparkling,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"
 
 # Default command - run init script then start notebook
 CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]

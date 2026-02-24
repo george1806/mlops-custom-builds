@@ -96,4 +96,5 @@ prophet==1.1.5
 h2o==3.36.1.2
 
 # Big Data / Distributed Computing
-pyspark==3.5.3
+pyspark==3.2.4
+h2o-pysparkling-3.2==3.36.1.5.post1
