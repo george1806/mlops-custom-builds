@@ -257,7 +257,14 @@ main() {
     login_to_registry
     pull_base_image
     build_docker_image
-    push_to_registry
+
+    # Push only when not running a local-only test build
+    if [[ "${LOCAL_BUILD_ONLY:-false}" != "true" ]]; then
+        push_to_registry
+    else
+        echo ""
+        echo "⚠️  LOCAL_BUILD_ONLY=true — skipping push to Harbor registry"
+    fi
 
     # Display results
     display_summary
