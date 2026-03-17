@@ -1,0 +1,42 @@
+#Image mapping file: SOURCE -> DESTINATION
+#mlops/jupyter:cv-standard-20260226-141854 -> mlops-v2/jupyter:cv-standard-20260226-141854
+#mlops/airflow:3.0.2-oauth-v2 -> mlops-v2/airflow:3.0.2-oauth-v2
+#quay.io/argoproj/argocd:v2.13.3
+#redis:7.2.4-alpine
+#bitnami/kafka:3.9.0-debian-12-r6
+mlops/argocd:v2.13.3 -> mlops/argocd:v2.13.3
+mlops/bats:v1.4.1 -> mlops/bats:v1.4.1
+mlops/busybox:1.31.1 -> mlops/busybox:1.31.1
+mlops/controller:1.13.24-amd64 -> mlops/controller:1.13.24-amd64
+mlops/dashboard:1.13.24-amd64 -> mlops/dashboard:1.13.24-amd64
+mlops/grafana:9.2.2 -> mlops/grafana:9.2.2
+mlops/jupyter:cv-standard-20260204-100201 -> mlops/jupyter:cv-standard-20260204-100201
+mlops/k8s-sidecar:1.19.2 -> mlops/k8s-sidecar:1.19.2
+mlops/keycloak:26.2.5-debian-12-r3 -> mlops/keycloak:26.2.5-debian-12-r3
+mlops/kfp-api-server:2.5.0 -> mlops/kfp-api-server:2.5.0
+mlops/kfp-metadata-envoy:2.5.0 -> mlops/kfp-metadata-envoy:2.5.0
+mlops/kfp-metadata-writer:2.5.0 -> mlops/kfp-metadata-writer:2.5.0
+mlops/kfp-persistence-agent:2.5.0 -> mlops/kfp-persistence-agent:2.5.0
+mlops/kfp-scheduled-workflow-controller:2.5.0 -> mlops/kfp-scheduled-workflow-controller:2.5.0
+mlops/kfp-viewer-crd-controller:2.5.0 -> mlops/kfp-viewer-crd-controller:2.5.0
+mlops/kfp-visualization-server:2.5.0 -> mlops/kfp-visualization-server:2.5.0
+mlops/kube-state-metrics:v2.6.0 -> mlops/kube-state-metrics:v2.6.0
+mlops/log-collector:1.9.1 -> mlops/log-collector:1.9.1
+mlops/mc:RELEASE.2024-04-18T16-45-29Z -> mlops/mc:RELEASE.2024-04-18T16-45-29Z
+mlops/minio:RELEASE.2024-04-18T19-09-19Z -> mlops/minio:RELEASE.2024-04-18T19-09-19Z
+mlops/ml_metadata_store_server:1.16.0 -> mlops/ml_metadata_store_server:1.16.0
+mlops/mlrun-api:1.9.1 -> mlops/mlrun-api:1.9.1
+mlops/mlrun-ui:1.9.1 -> mlops/mlrun-ui:1.9.1
+mlops/mpi-operator:v0.2.3-igz -> mlops/mpi-operator:v0.2.3-igz
+mlops/mysql:8.0 -> mlops/mysql:8.0
+mlops/mysql:8.0.26 -> mlops/mysql:8.0.26
+mlops/node-exporter:v1.3.1 -> mlops/node-exporter:v1.3.1
+mlops/oauth2-proxy:v7.12.0 -> mlops/oauth2-proxy:v7.12.0
+mlops/openresty-extended:0.0.1 -> mlops/openresty-extended:0.0.1
+mlops/postgresql:16.1.0-debian-11-r15 -> mlops/postgresql:16.1.0-debian-11-r15
+mlops/prometheus-operator:v0.60.1 -> mlops/prometheus-operator:v0.60.1
+mlops/prometheus:v2.39.1 -> mlops/prometheus:v2.39.1
+mlops/redis:7.2.4-alpine -> mlops/redis:7.2.4-alpine
+mlops/spark-operator:2.1.0 -> mlops/spark-operator:2.1.0
+mlops/traefik:v3.5.1 -> mlops/traefik:v3.5.1
+mlops/workflow-controller:v3.4.17-license-compliance -> mlops/workflow-controller:v3.4.17-license-compliance
