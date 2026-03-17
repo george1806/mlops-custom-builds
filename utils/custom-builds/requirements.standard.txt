@@ -73,8 +73,8 @@ kubernetes==29.0.0
 statsmodels==0.14.1
 
 # AutoML
-h2o==3.36.1.2
+h2o==3.46.0.9
 
 # Big Data / Distributed Computing
-pyspark==3.2.4
+pyspark==4.1.1
 h2o-pysparkling-3.2==3.36.1.2.post1

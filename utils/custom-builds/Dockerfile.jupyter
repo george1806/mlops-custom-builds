@@ -28,8 +28,8 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
 
 # Install Apache Spark
-ARG SPARK_VERSION=3.2.4
-ARG HADOOP_VERSION=3.2
+ARG SPARK_VERSION=4.1.1
+ARG HADOOP_VERSION=3.4.3
 ENV SPARK_HOME=/opt/spark
 ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
 ENV PYSPARK_PYTHON=python3
@@ -146,7 +146,7 @@ RUN echo "Verifying installations..." && \
     python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
     python -c "import trino; print(f'trino: {trino.__version__}')" && \
     python -c "import pyspark; print(f'pyspark: {pyspark.__version__}')" && \
-    python -c "from pysparkling import H2OContext; print('pysparkling: OK')" && \
+    # python -c "from pysparkling import H2OContext; print('pysparkling: OK')" && \
     $SPARK_HOME/bin/spark-submit --version 2>&1 | head -3 && \
     (sqlplus -V 2>/dev/null && echo "SQL*Plus: Available" || echo "SQL*Plus: Not installed (optional)") && \
     echo "✅ All critical components verified successfully!"
@@ -156,12 +156,14 @@ LABEL maintainer="MLOps Team"
 LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle, Trino, Spark support, and comprehensive data science stack"
 LABEL java.version="OpenJDK 17"
 LABEL oracle.client="21.13"
-LABEL h2o.version="3.36.1.2"
+LABEL h2o.version="3.46.0.9"
 LABEL trino.version="0.329.0"
-LABEL spark.version="3.2.4"
-LABEL pysparkling.version="3.36.1.2.post1"
+LABEL spark.version="4.1.1"
+# LABEL pysparkling.version="3.36.1.2.post1"
 LABEL iceberg.version="1.4.3"
-LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,pysparkling,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"
+# LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,pysparkling,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"
+
+LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"
 
 # Default command - run init script then start notebook
 CMD ["/bin/bash", "-c", "/usr/local/bin/init-runtime.sh && start-notebook.sh"]

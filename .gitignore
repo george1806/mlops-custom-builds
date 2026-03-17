@@ -9,3 +9,4 @@ utils/.env.local
 examples/*
 .claude/utils/.env.local
 utils/.env.local
+utils/pullAndPush/.env.local
