@@ -21,67 +21,99 @@ BASE_IMAGE=""
 CUSTOM_IMAGE=""
 REQUIREMENTS_FILE=""
 
+# Logging
+LOG_FILE="${SCRIPT_DIR}/build-$(date +%Y%m%d-%H%M%S).log"
+STEP_START_TIME=""
+TOTAL_START_TIME="$(date +%s)"
+
 # ============================================================================
-# Function: print_header
-# Description: Print formatted header message
-# Arguments: $1 - Icon, $2 - Message
+# Function: log
+# Description: Write timestamped message to stdout and log file
 # ============================================================================
-print_header() {
+log() {
+    local msg="${*}"
+    local ts="[$(date +%H:%M:%S)]"
+    echo "${ts} ${msg}" | tee -a "$LOG_FILE"
+}
+
+# ============================================================================
+# Function: log_step
+# Description: Print a prominent timestamped banner for each pipeline stage
+# Arguments: $1 - Icon, $2 - Step name
+# ============================================================================
+log_step() {
     local icon="${1}"
-    local message="${2}"
-    echo "${icon} ${message}"
+    local name="${2}"
+    local ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    STEP_START_TIME="$(date +%s)"
+    echo "" | tee -a "$LOG_FILE"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" | tee -a "$LOG_FILE"
+    echo "${icon}  STEP: ${name}" | tee -a "$LOG_FILE"
+    echo "    Started: ${ts}" | tee -a "$LOG_FILE"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" | tee -a "$LOG_FILE"
+}
+
+# ============================================================================
+# Function: log_step_done
+# Description: Print step completion with elapsed time
+# Arguments: $1 - Step name
+# ============================================================================
+log_step_done() {
+    local name="${1}"
+    local elapsed=$(( $(date +%s) - STEP_START_TIME ))
+    echo "✅ DONE: ${name} (${elapsed}s)" | tee -a "$LOG_FILE"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" | tee -a "$LOG_FILE"
 }
 
 # ============================================================================
 # Function: print_info
 # Description: Print formatted info message
-# Arguments: $1 - Label, $2 - Value
 # ============================================================================
 print_info() {
     local label="${1}"
     local value="${2}"
-    echo "  ${label}: ${value}"
+    log "  ${label}: ${value}"
 }
 
 # ============================================================================
 # Function: print_error
 # Description: Print error message and exit
-# Arguments: $1 - Error message
 # ============================================================================
 print_error() {
     local message="${1}"
-    echo "${ERROR_ICON} ${message}" >&2
+    local elapsed=$(( $(date +%s) - TOTAL_START_TIME ))
+    echo "" | tee -a "$LOG_FILE"
+    echo "❌ ERROR: ${message}" | tee -a "$LOG_FILE" >&2
+    echo "   Total elapsed: ${elapsed}s" | tee -a "$LOG_FILE"
+    echo "   Log file: ${LOG_FILE}" | tee -a "$LOG_FILE"
     exit 1
 }
 
 # ============================================================================
 # Function: load_environment
-# Description: Load and validate environment variables from .env.local
-# Returns: 0 on success, exits on failure
 # ============================================================================
 load_environment() {
-    # Use plain echo before environment is loaded
-    echo "⏳ Loading environment configuration..."
+    log_step "⚙️ " "LOAD ENVIRONMENT"
+    log "Reading: ${ENV_FILE}"
 
     if [[ ! -f "$ENV_FILE" ]]; then
-        echo "❌ Environment file not found: ${ENV_FILE}" >&2
-        exit 1
+        print_error "Environment file not found: ${ENV_FILE}"
     fi
 
     set -a
     source "$ENV_FILE"
     set +a
 
-    # Now we can use configured messages
-    echo "✅ ${ENV_LOADED_MESSAGE} ${ENV_FILE}"
+    log "✅ ${ENV_LOADED_MESSAGE} ${ENV_FILE}"
+    log_step_done "LOAD ENVIRONMENT"
 }
 
 # ============================================================================
 # Function: validate_required_vars
-# Description: Validate all required environment variables are set
-# Returns: 0 on success, exits on failure
 # ============================================================================
 validate_required_vars() {
+    log_step "🔍" "VALIDATE CONFIGURATION"
+
     local required_vars=(
         "HARBOR_URL"
         "HARBOR_PROJECT"
@@ -89,19 +121,32 @@ validate_required_vars() {
         "HARBOR_ADMIN_PASSWORD"
         "JUPYTER_VERSION"
         "BUILD_STAGE"
+        "SPARK_VERSION"
+        "PYSPARK_VERSION"
+        "ICEBERG_VERSION"
+        "ICEBERG_SPARK_COMPAT"
+        "ICEBERG_SCALA_VERSION"
+        "H2O_VERSION"
+        "H2O_PYSPARKLING_VERSION"
+        "ORACLE_CLIENT_VERSION"
     )
 
+    local missing=0
     for var in "${required_vars[@]}"; do
         if [[ -z "${!var:-}" ]]; then
-            print_error "${MISSING_VAR_MESSAGE}: ${var}"
+            log "  ❌ Missing: ${var}"
+            missing=1
+        else
+            log "  ✅ ${var}=${!var}"
         fi
     done
+
+    [[ "$missing" -eq 1 ]] && print_error "${MISSING_VAR_MESSAGE}"
+    log_step_done "VALIDATE CONFIGURATION"
 }
 
 # ============================================================================
 # Function: set_configuration
-# Description: Set build configuration variables
-# Returns: 0 on success
 # ============================================================================
 set_configuration() {
     BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -113,160 +158,186 @@ set_configuration() {
 
 # ============================================================================
 # Function: display_configuration
-# Description: Display build configuration parameters
-# Returns: 0 on success
 # ============================================================================
 display_configuration() {
-    print_header "${CONFIG_ICON}" "${CONFIG_MESSAGE}"
-    print_info "Base image" "$BASE_IMAGE"
-    print_info "Custom image" "$CUSTOM_IMAGE"
-    print_info "Build stage" "$BUILD_STAGE"
-    print_info "Requirements" "$REQUIREMENTS_FILE"
-    print_info "Harbor URL" "$HARBOR_URL"
-    print_info "Harbor Project" "$HARBOR_PROJECT"
+    log_step "📋" "BUILD CONFIGURATION"
+    print_info "Base image"            "$BASE_IMAGE"
+    print_info "Custom image"          "$CUSTOM_IMAGE"
+    print_info "Build stage"           "$BUILD_STAGE"
+    print_info "Requirements"          "$REQUIREMENTS_FILE"
+    print_info "Harbor URL"            "$HARBOR_URL"
+    print_info "Harbor Project"        "$HARBOR_PROJECT"
+    print_info "Spark"                 "${SPARK_VERSION} (hadoop${HADOOP_VERSION})"
+    print_info "PySpark"               "$PYSPARK_VERSION"
+    print_info "Iceberg"               "${ICEBERG_VERSION} (spark-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION})"
+    print_info "h2o"                   "$H2O_VERSION"
+    print_info "h2o-pysparkling"       "$H2O_PYSPARKLING_VERSION"
+    print_info "Oracle Instant Client" "$ORACLE_CLIENT_VERSION"
+    print_info "Log file"              "$LOG_FILE"
+    log_step_done "BUILD CONFIGURATION"
 }
 
 # ============================================================================
 # Function: validate_requirements_file
-# Description: Validate that requirements file exists for build stage
-# Returns: 0 on success, exits on failure
 # ============================================================================
 validate_requirements_file() {
+    log_step "📄" "VALIDATE REQUIREMENTS FILE"
+    log "Checking: ${SCRIPT_DIR}/${REQUIREMENTS_FILE}"
+
     if [[ ! -f "$SCRIPT_DIR/$REQUIREMENTS_FILE" ]]; then
-        echo "${ERROR_ICON} ${REQUIREMENTS_NOT_FOUND_MESSAGE}: ${REQUIREMENTS_FILE}" >&2
-        echo "${AVAILABLE_STAGES_MESSAGE}: ${AVAILABLE_BUILD_STAGES}" >&2
-        exit 1
+        log "  Available stages: ${AVAILABLE_BUILD_STAGES}"
+        print_error "${REQUIREMENTS_NOT_FOUND_MESSAGE}: ${REQUIREMENTS_FILE}"
     fi
+
+    local count
+    count=$(grep -c '.' "$SCRIPT_DIR/$REQUIREMENTS_FILE" || true)
+    log "  ✅ Found (${count} lines)"
+    log_step_done "VALIDATE REQUIREMENTS FILE"
 }
 
 # ============================================================================
 # Function: login_to_registry
-# Description: Authenticate to Harbor container registry
-# Returns: 0 on success, exits on failure
 # ============================================================================
 login_to_registry() {
-    print_header "${LOGIN_ICON}" "${LOGIN_MESSAGE}"
+    log_step "🔑" "REGISTRY LOGIN"
+    log "Authenticating to: ${HARBOR_URL} as ${HARBOR_USER}"
 
-    if ! echo "$HARBOR_ADMIN_PASSWORD" | docker login "$HARBOR_URL" \
-        -u "$HARBOR_USER" --password-stdin > /dev/null 2>&1; then
+    local login_output
+    if login_output=$(echo "$HARBOR_ADMIN_PASSWORD" | docker login "$HARBOR_URL" \
+        -u "$HARBOR_USER" --password-stdin 2>&1); then
+        log "  ✅ ${login_output}"
+    else
+        log "  ❌ ${login_output}"
         print_error "${LOGIN_FAILED_MESSAGE}"
     fi
+
+    log_step_done "REGISTRY LOGIN"
 }
 
 # ============================================================================
 # Function: pull_base_image
-# Description: Pull base Jupyter image from Harbor registry
-# Returns: 0 on success, continues on failure
 # ============================================================================
 pull_base_image() {
     if [[ "${PULL_BASE_IMAGE}" == "true" ]]; then
-        print_header "${PULL_ICON}" "${PULL_MESSAGE}"
+        log_step "📥" "PULL BASE IMAGE"
+        log "Pulling: ${BASE_IMAGE}"
 
-        if ! docker pull "$BASE_IMAGE"; then
-            echo "${WARNING_ICON} ${PULL_WARNING_MESSAGE}"
+        if docker pull "$BASE_IMAGE" 2>&1 | tee -a "$LOG_FILE"; then
+            log_step_done "PULL BASE IMAGE"
+        else
+            log "  ⚠️  ${PULL_WARNING_MESSAGE} — continuing with local cache"
+            log_step_done "PULL BASE IMAGE (from cache)"
         fi
     fi
 }
 
 # ============================================================================
 # Function: build_docker_image
-# Description: Build custom Docker image with specified requirements
-# Returns: 0 on success, exits on failure
 # ============================================================================
 build_docker_image() {
-    print_header "${BUILD_ICON}" "${BUILD_MESSAGE} (${BUILD_STAGE} stage)..."
+    log_step "🔨" "DOCKER BUILD (${BUILD_STAGE} stage)"
+    log "Image:      ${CUSTOM_IMAGE}"
+    log "Dockerfile: ${DOCKERFILE_NAME}"
+    log ""
 
     cd "$SCRIPT_DIR"
 
-    if ! docker build \
+    # --progress=plain streams every build step with timestamps
+    if docker build \
+        --progress=plain \
         -f "${DOCKERFILE_NAME}" \
         --tag "$CUSTOM_IMAGE" \
         --build-arg BASE_IMAGE="$BASE_IMAGE" \
         --build-arg REQUIREMENTS_FILE="$REQUIREMENTS_FILE" \
+        --build-arg SPARK_VERSION="${SPARK_VERSION}" \
+        --build-arg HADOOP_VERSION="${HADOOP_VERSION}" \
+        --build-arg PYSPARK_VERSION="${PYSPARK_VERSION}" \
+        --build-arg ICEBERG_VERSION="${ICEBERG_VERSION}" \
+        --build-arg ICEBERG_SPARK_COMPAT="${ICEBERG_SPARK_COMPAT}" \
+        --build-arg ICEBERG_SCALA_VERSION="${ICEBERG_SCALA_VERSION}" \
+        --build-arg H2O_VERSION="${H2O_VERSION}" \
+        --build-arg H2O_PYSPARKLING_VERSION="${H2O_PYSPARKLING_VERSION}" \
+        --build-arg ORACLE_CLIENT_VERSION="${ORACLE_CLIENT_VERSION}" \
         --label "build-date=${BUILD_DATE}" \
         --label "base-image=${BASE_IMAGE}" \
         --label "build-stage=${BUILD_STAGE}" \
         --label "mlops-enabled=${MLOPS_ENABLED_LABEL}" \
         --label "version=${CUSTOM_TAG}" \
-        .; then
+        . 2>&1 | tee -a "$LOG_FILE"; then
+        log_step_done "DOCKER BUILD"
+    else
         print_error "${BUILD_FAILED_MESSAGE}"
     fi
-
-    print_header "${SUCCESS_ICON}" "${BUILD_SUCCESS_MESSAGE}"
 }
 
 # ============================================================================
 # Function: push_to_registry
-# Description: Push custom image to Harbor registry
-# Returns: 0 on success, exits on failure
 # ============================================================================
 push_to_registry() {
-    print_header "${PUSH_ICON}" "${PUSH_MESSAGE}"
+    log_step "📤" "PUSH TO HARBOR"
+    log "Pushing: ${CUSTOM_IMAGE}"
+    log ""
 
-    if ! docker push "$CUSTOM_IMAGE"; then
+    if docker push "$CUSTOM_IMAGE" 2>&1 | tee -a "$LOG_FILE"; then
+        log_step_done "PUSH TO HARBOR"
+    else
         print_error "${PUSH_FAILED_MESSAGE}"
     fi
 }
 
 # ============================================================================
 # Function: display_summary
-# Description: Display build summary and next steps
-# Returns: 0 on success
 # ============================================================================
 display_summary() {
     local image_size
     image_size=$(docker images "$CUSTOM_IMAGE" --format "{{.Repository}}:{{.Tag}} - {{.Size}}")
+    local total_elapsed=$(( $(date +%s) - TOTAL_START_TIME ))
+    local total_min=$(( total_elapsed / 60 ))
+    local total_sec=$(( total_elapsed % 60 ))
 
-    echo ""
-    print_header "${COMPLETE_ICON}" "${COMPLETE_MESSAGE}"
-    print_info "Image location" "$CUSTOM_IMAGE"
-    echo ""
-    echo "${SIZE_ICON} ${SIZE_MESSAGE}:"
-    echo "$image_size"
-    echo ""
-    echo "${NEXT_STEPS_TITLE}:"
-    echo "1. ${NEXT_STEP_1}"
-    echo "2. ${NEXT_STEP_2}: ${CUSTOM_IMAGE}"
-    echo "3. ${NEXT_STEP_3}"
-    echo ""
-    echo "${EXAMPLE_USAGE_TITLE}:"
-    echo "  image='${CUSTOM_IMAGE}'"
-    echo ""
+    log_step "🎉" "BUILD COMPLETE"
+    print_info "Image"         "$CUSTOM_IMAGE"
+    print_info "Size"          "$image_size"
+    print_info "Total time"    "${total_min}m ${total_sec}s"
+    print_info "Log file"      "$LOG_FILE"
+    echo "" | tee -a "$LOG_FILE"
+    log "${NEXT_STEPS_TITLE}:"
+    log "  1. ${NEXT_STEP_1}"
+    log "  2. ${NEXT_STEP_2}: ${CUSTOM_IMAGE}"
+    log "  3. ${NEXT_STEP_3}"
+    echo "" | tee -a "$LOG_FILE"
+    log "${EXAMPLE_USAGE_TITLE}:"
+    log "  image='${CUSTOM_IMAGE}'"
+    log_step_done "BUILD COMPLETE"
 }
 
 # ============================================================================
 # Function: main
-# Description: Main execution flow
-# Returns: 0 on success, exits on failure
 # ============================================================================
 main() {
-    # Load and validate environment first (needed for all variables)
+    # Initialise log file
+    mkdir -p "$(dirname "$LOG_FILE")"
+    echo "Build log started: $(date)" > "$LOG_FILE"
+    echo "Script: ${BASH_SOURCE[0]}" >> "$LOG_FILE"
+    echo "" >> "$LOG_FILE"
+
     load_environment
     validate_required_vars
-
-    # Print startup message (after environment is loaded)
-    print_header "${STARTUP_ICON}" "${STARTUP_MESSAGE}"
-    echo ""
-
-    # Set and display configuration
     set_configuration
     display_configuration
     validate_requirements_file
 
-    # Execute build pipeline
     login_to_registry
     pull_base_image
     build_docker_image
 
-    # Push only when not running a local-only test build
     if [[ "${LOCAL_BUILD_ONLY:-false}" != "true" ]]; then
         push_to_registry
     else
-        echo ""
-        echo "⚠️  LOCAL_BUILD_ONLY=true — skipping push to Harbor registry"
+        echo "" | tee -a "$LOG_FILE"
+        log "⚠️  LOCAL_BUILD_ONLY=true — skipping push to Harbor registry"
     fi
 
-    # Display results
     display_summary
 }
 

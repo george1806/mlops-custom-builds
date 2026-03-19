@@ -72,9 +72,6 @@ kubernetes==29.0.0
 # Time Series
 statsmodels==0.14.1
 
-# AutoML
-h2o==3.46.0.9
-
-# Big Data / Distributed Computing
-pyspark==4.1.1
-h2o-pysparkling-3.2==3.36.1.2.post1
+# AutoML / Big Data versions are version-linked to system components.
+# They are installed via --build-arg in Dockerfile (defined in utils/.env.local).
+# Do NOT add pyspark, h2o, or h2o-pysparkling here.

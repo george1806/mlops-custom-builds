@@ -92,9 +92,6 @@ prophet==1.1.5
 # albumentations==1.4.0
 # pillow==10.2.0
 
-# AutoML
-h2o==3.36.1.2
-
-# Big Data / Distributed Computing
-pyspark==3.2.4
-h2o-pysparkling-3.2==3.36.1.5.post1
+# AutoML / Big Data versions are version-linked to system components.
+# They are installed via --build-arg in Dockerfile (defined in utils/.env.local).
+# Do NOT add pyspark, h2o, or h2o-pysparkling here.

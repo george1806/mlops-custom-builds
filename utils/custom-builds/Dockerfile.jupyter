@@ -28,8 +28,10 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH=$JAVA_HOME/bin:$PATH
 
 # Install Apache Spark
-ARG SPARK_VERSION=4.1.1
-ARG HADOOP_VERSION=3.4.3
+# Versions are injected via --build-arg from build-jupyter-image.sh; defaults are fallbacks only.
+# Spark 4.x ships as hadoop3 (not hadoop3.x.y) - https://downloads.apache.org/spark/
+ARG SPARK_VERSION
+ARG HADOOP_VERSION
 ENV SPARK_HOME=/opt/spark
 ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
 ENV PYSPARK_PYTHON=python3
@@ -44,54 +46,60 @@ RUN mkdir -p /opt/spark && \
     rm -rf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} && \
     echo "Apache Spark ${SPARK_VERSION} installed successfully"
 
-# Iceberg 1.4.x = last series supporting Spark 3.2.x;
-ARG ICEBERG_VERSION=1.4.3
-RUN SPARK_SHORT=$(echo "${SPARK_VERSION}" | cut -d. -f1-2) && \
-    ICEBERG_JAR="iceberg-spark-runtime-${SPARK_SHORT}_2.12-${ICEBERG_VERSION}.jar" && \
+# Iceberg - Spark 4.x uses Scala 2.13 (not 2.12). ICEBERG_SPARK_COMPAT=4.0 is the latest runtime.
+ARG ICEBERG_VERSION
+ARG ICEBERG_SPARK_COMPAT
+ARG ICEBERG_SCALA_VERSION
+RUN ICEBERG_JAR="iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}-${ICEBERG_VERSION}.jar" && \
     wget --timeout=60 --tries=3 \
-    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-${SPARK_SHORT}_2.12/${ICEBERG_VERSION}/${ICEBERG_JAR}" \
+    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}/${ICEBERG_VERSION}/${ICEBERG_JAR}" \
     -O "${SPARK_HOME}/jars/${ICEBERG_JAR}" && \
     echo "Apache Iceberg ${ICEBERG_VERSION} JAR installed in ${SPARK_HOME}/jars/"
 
 # Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
-ARG ORACLE_CLIENT_VERSION=21_13
+# Oracle version format: 21_21 → instantclient_21_21 dir + 2121000 download path
+ARG ORACLE_CLIENT_VERSION
 ENV ORACLE_HOME=/opt/oracle
 ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$ORACLE_HOME/lib:$LD_LIBRARY_PATH
 ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
 
-RUN mkdir -p /opt/oracle && \
+RUN ORACLE_VERSION_DOT="$(echo "${ORACLE_CLIENT_VERSION}" | tr '_' '.').0.0.0" && \
+    ORACLE_VERSION_PATH="$(echo "${ORACLE_CLIENT_VERSION}" | tr -d '_')000" && \
+    ORACLE_BASIC_ZIP="instantclient-basic-linux.x64-${ORACLE_VERSION_DOT}dbru.zip" && \
+    ORACLE_SQLPLUS_ZIP="instantclient-sqlplus-linux.x64-${ORACLE_VERSION_DOT}dbru.zip" && \
+    ORACLE_BASE_URL="https://download.oracle.com/otn_software/linux/instantclient/${ORACLE_VERSION_PATH}" && \
+    mkdir -p /opt/oracle && \
     cd /opt/oracle && \
     # Download Oracle Instant Client Basic
-    (wget --timeout=30 --tries=3 \
-    https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-basic-linux.x64-21.13.0.0.0dbru.zip || \
+    (wget --timeout=30 --tries=3 "${ORACLE_BASE_URL}/${ORACLE_BASIC_ZIP}" || \
     { echo "ERROR: Failed to download Oracle Instant Client."; \
     echo "This is required for cx_Oracle and oracledb."; \
     echo "Please manually download from: https://www.oracle.com/database/technologies/instant-client/downloads.html"; \
     echo "Place the file in the build directory and update Dockerfile to use COPY instead of wget."; \
     exit 1; }) && \
     # Download Oracle SQL*Plus
-    (wget --timeout=30 --tries=3 \
-    https://download.oracle.com/otn_software/linux/instantclient/2113000/instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip || \
+    (wget --timeout=30 --tries=3 "${ORACLE_BASE_URL}/${ORACLE_SQLPLUS_ZIP}" || \
     { echo "WARNING: Failed to download Oracle SQL*Plus."; \
     echo "SQL*Plus is optional but recommended for database administration."; \
     echo "Continuing without SQL*Plus..."; }) && \
     # Extract Basic client
-    unzip instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
-    rm instantclient-basic-linux.x64-21.13.0.0.0dbru.zip && \
+    unzip "${ORACLE_BASIC_ZIP}" && \
+    rm "${ORACLE_BASIC_ZIP}" && \
     # Extract SQL*Plus if downloaded
-    if [ -f instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip ]; then \
-    unzip -o instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
-    rm instantclient-sqlplus-linux.x64-21.13.0.0.0dbru.zip && \
+    if [ -f "${ORACLE_SQLPLUS_ZIP}" ]; then \
+    unzip -o "${ORACLE_SQLPLUS_ZIP}" && \
+    rm "${ORACLE_SQLPLUS_ZIP}" && \
     echo "SQL*Plus installed successfully"; \
     fi && \
     mkdir -p /opt/oracle/lib && \
-    ln -s /opt/oracle/instantclient_21_13/libclntsh.so /opt/oracle/lib/libclntsh.so && \
-    ln -s /opt/oracle/instantclient_21_13/libclntsh.so.21.1 /opt/oracle/lib/libclntsh.so.21.1 && \
-    echo /opt/oracle/instantclient_21_13 > /etc/ld.so.conf.d/oracle-instantclient.conf && \
+    ORACLE_ICDIR="/opt/oracle/instantclient_${ORACLE_CLIENT_VERSION}" && \
+    ln -s "${ORACLE_ICDIR}/libclntsh.so" /opt/oracle/lib/libclntsh.so && \
+    ln -s "${ORACLE_ICDIR}/libclntsh.so.21.1" /opt/oracle/lib/libclntsh.so.21.1 && \
+    echo "${ORACLE_ICDIR}" > /etc/ld.so.conf.d/oracle-instantclient.conf && \
     ldconfig && \
     echo "Oracle Instant Client installed successfully" && \
-    ls -lh /opt/oracle/instantclient_21_13/libclntsh.so* && \
+    ls -lh "${ORACLE_ICDIR}/libclntsh.so"* && \
     ls -lh /opt/oracle/lib/ && \
     echo "Verifying libaio availability..." && \
     ldconfig -p | grep libaio || echo "WARNING: libaio not found in ldconfig"
@@ -101,7 +109,7 @@ RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
     echo '# Clean h2o cache on container start to prevent version conflicts' >> /usr/local/bin/init-runtime.sh && \
     echo 'rm -rf /home/jovyan/.h2o 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
     echo 'rm -rf /tmp/h2o-* 2>/dev/null || true' >> /usr/local/bin/init-runtime.sh && \
-    echo 'export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_13:/opt/oracle/lib:$LD_LIBRARY_PATH' >> /usr/local/bin/init-runtime.sh && \
+    echo "export LD_LIBRARY_PATH=/opt/oracle/instantclient_${ORACLE_CLIENT_VERSION}:/opt/oracle/lib:\$LD_LIBRARY_PATH" >> /usr/local/bin/init-runtime.sh && \
     echo 'export ORACLE_HOME=/opt/oracle' >> /usr/local/bin/init-runtime.sh && \
     echo 'export SPARK_HOME=/opt/spark' >> /usr/local/bin/init-runtime.sh && \
     echo 'export PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH' >> /usr/local/bin/init-runtime.sh && \
@@ -113,12 +121,22 @@ RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
 USER ${NB_UID}
 
 # Copy requirements file (build arg allows different stages)
-ARG REQUIREMENTS_FILE=requirements.minimal.txt
+ARG REQUIREMENTS_FILE
 COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
+
+# Version-linked packages installed from build-args (versions defined in .env.local)
+# All other packages come from the requirements file for the current BUILD_STAGE.
+ARG PYSPARK_VERSION
+ARG H2O_VERSION
+ARG H2O_PYSPARKLING_VERSION
 
 # setuptools==59.8.0 required: pysparkling _1-version fix + cx_Oracle --no-build-isolation.
 RUN pip install --quiet --no-cache-dir "setuptools==59.8.0" && \
     pip install --no-build-isolation --no-cache-dir -r /tmp/requirements.txt && \
+    pip install --no-build-isolation --no-cache-dir \
+    "pyspark==${PYSPARK_VERSION}" \
+    "h2o==${H2O_VERSION}" \
+    "h2o-pysparkling-3.2==${H2O_PYSPARKLING_VERSION}" && \
     pip install --no-cache-dir \
     black \
     isort \
@@ -137,30 +155,100 @@ RUN PYSPARK_JARS=$(python -c "import pyspark, os; print(os.path.join(os.path.dir
 # Set working directory
 WORKDIR /home/jovyan/work
 
-# Verify installations (run as jovyan user)
-RUN echo "Verifying installations..." && \
+# ============================================================================
+# Verification — runs inside the image BEFORE push to Harbor.
+# Critical packages (hard fail): build fails if any of these are broken.
+# Optional packages (soft warn): missing = WARNING only, build continues.
+# ============================================================================
+RUN python - << 'VERIFY'
+import sys, subprocess, importlib, os
+
+CRITICAL = [
+# (import_name,    display_name,        version_attr)
+("cx_Oracle",      "cx_Oracle",         "version"),
+("oracledb",       "oracledb",          "__version__"),
+("h2o",            "h2o",               "__version__"),
+("trino",          "trino",             "__version__"),
+("pyspark",        "pyspark",           "__version__"),
+("numpy",          "numpy",             "__version__"),
+("pandas",         "pandas",            "__version__"),
+("sklearn",        "scikit-learn",      "__version__"),
+("matplotlib",     "matplotlib",        "__version__"),
+("seaborn",        "seaborn",           "__version__"),
+("minio",          "minio",             "__version__"),
+("pytest",         "pytest",            "__version__"),
+("jupyterlab_git", "jupyterlab-git",    "__version__"),
+("black",          "black",             "__version__"),
+("isort",          "isort",             "__version__"),
+]
+
+OPTIONAL = [
+("scipy",          "scipy",             "__version__"),
+("plotly",         "plotly",            "__version__"),
+("xgboost",        "xgboost",           "__version__"),
+("lightgbm",       "lightgbm",          "__version__"),
+("catboost",       "catboost",          "__version__"),
+("mlflow",         "mlflow",            "__version__"),
+("statsmodels",    "statsmodels",       "__version__"),
+("hypothesis",     "hypothesis",        "__version__"),
+("kubernetes",     "kubernetes",        "__version__"),
+("jupyter_dash",   "jupyter-dash",      "__version__"),
+]
+
+ok, warn, fail = [], [], []
+
+for mod, name, attr in CRITICAL:
+try:
+m = importlib.import_module(mod)
+ver = getattr(m, attr, "installed")
+ok.append(f"  ✅ {name}: {ver}")
+except Exception as e:
+fail.append(f"  ❌ {name}: {e}")
+
+for mod, name, attr in OPTIONAL:
+try:
+m = importlib.import_module(mod)
+ver = getattr(m, attr, "installed")
+ok.append(f"  ✅ {name}: {ver}")
+except Exception as e:
+warn.append(f"  ⚠️  {name}: not installed (optional)")
+
+print(f"\nPython: {sys.version}")
+print("\n--- Verified ---")
+for line in ok:   print(line)
+if warn:
+print("\n--- Optional (not installed) ---")
+for line in warn: print(line)
+if fail:
+print("\n--- FAILED ---")
+for line in fail: print(line)
+sys.exit(1)
+
+print(f"\n✅ All {len(ok)} packages verified ({len(warn)} optional skipped)")
+VERIFY
+
+# System-level verification (hard fail)
+RUN echo "--- System components ---" && \
     java -version && \
-    python -c "import sys; print(f'Python: {sys.version}')" && \
-    python -c "import cx_Oracle; print(f'cx_Oracle: {cx_Oracle.version}')" && \
-    python -c "import oracledb; print(f'oracledb: {oracledb.__version__}')" && \
-    python -c "import h2o; print(f'h2o: {h2o.__version__}')" && \
-    python -c "import trino; print(f'trino: {trino.__version__}')" && \
-    python -c "import pyspark; print(f'pyspark: {pyspark.__version__}')" && \
-    # python -c "from pysparkling import H2OContext; print('pysparkling: OK')" && \
-    $SPARK_HOME/bin/spark-submit --version 2>&1 | head -3 && \
-    (sqlplus -V 2>/dev/null && echo "SQL*Plus: Available" || echo "SQL*Plus: Not installed (optional)") && \
-    echo "✅ All critical components verified successfully!"
+    $SPARK_HOME/bin/spark-submit --version 2>&1 | head -2 && \
+    ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar && echo "✅ Iceberg JAR present" && \
+    python -c "import pyspark, os; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); \
+    import glob; ijar=glob.glob(jars+'/iceberg-spark-runtime-*.jar'); \
+    print('✅ Iceberg JAR in pyspark jars:', ijar[0] if ijar else 'MISSING'); \
+    exit(0 if ijar else 1)" && \
+    (sqlplus -V 2>/dev/null && echo "✅ SQL*Plus: Available" || echo "⚠️  SQL*Plus: Not installed (optional)") && \
+    echo "" && echo "✅ All system components verified — safe to push to Harbor"
 
 # Labels
 LABEL maintainer="MLOps Team"
 LABEL description="Custom Jupyter notebook for offline MLOps with h2o, Oracle, Trino, Spark support, and comprehensive data science stack"
 LABEL java.version="OpenJDK 17"
-LABEL oracle.client="21.13"
-LABEL h2o.version="3.46.0.9"
-LABEL trino.version="0.329.0"
-LABEL spark.version="4.1.1"
-# LABEL pysparkling.version="3.36.1.2.post1"
-LABEL iceberg.version="1.4.3"
+LABEL oracle.client="${ORACLE_CLIENT_VERSION}"
+LABEL h2o.version="${H2O_VERSION}"
+LABEL spark.version="${SPARK_VERSION}"
+LABEL pyspark.version="${PYSPARK_VERSION}"
+LABEL iceberg.version="${ICEBERG_VERSION}"
+LABEL pysparkling.version="${H2O_PYSPARKLING_VERSION}"
 # LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,pysparkling,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"
 
 LABEL includes="h2o,cx_Oracle,oracledb,trino,pyspark,Java-JRE-17,Oracle-Instant-Client-21c,SQL*Plus,Apache-Spark,Apache-Iceberg"

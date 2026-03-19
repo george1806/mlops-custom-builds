@@ -45,5 +45,6 @@ jupyterlab-git==0.50.0
 pytest==8.1.1
 pytest-cov==4.1.0
 
-# AutoML
-h2o==3.36.1.2
+# AutoML / Big Data versions are version-linked to system components.
+# They are installed via --build-arg in Dockerfile (defined in utils/.env.local).
+# Do NOT add pyspark, h2o, or h2o-pysparkling here.
