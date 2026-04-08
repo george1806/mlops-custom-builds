@@ -132,12 +132,12 @@ ARG H2O_PYSPARKLING_VERSION
 
 # setuptools==59.8.0 required: pysparkling _1-version fix + cx_Oracle --no-build-isolation.
 RUN pip install --quiet --no-cache-dir "setuptools==59.8.0" && \
-    pip install --no-build-isolation --no-cache-dir -r /tmp/requirements.txt && \
-    pip install --no-build-isolation --no-cache-dir \
+    pip install --no-build-isolation --no-cache-dir --timeout 300 -r /tmp/requirements.txt && \
+    pip install --no-build-isolation --no-cache-dir --timeout 300 \
     "pyspark==${PYSPARK_VERSION}" \
     "h2o==${H2O_VERSION}" \
     "h2o-pysparkling-3.2==${H2O_PYSPARKLING_VERSION}" && \
-    pip install --no-cache-dir \
+    pip install --no-cache-dir --timeout 300 \
     black \
     isort \
     jupyterlab-git \

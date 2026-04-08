@@ -129,6 +129,7 @@ validate_required_vars() {
         "H2O_VERSION"
         "H2O_PYSPARKLING_VERSION"
         "ORACLE_CLIENT_VERSION"
+        "TARGET_PLATFORM"
     )
 
     local missing=0
@@ -173,6 +174,7 @@ display_configuration() {
     print_info "h2o"                   "$H2O_VERSION"
     print_info "h2o-pysparkling"       "$H2O_PYSPARKLING_VERSION"
     print_info "Oracle Instant Client" "$ORACLE_CLIENT_VERSION"
+    print_info "Target platform"       "$TARGET_PLATFORM"
     print_info "Log file"              "$LOG_FILE"
     log_step_done "BUILD CONFIGURATION"
 }
@@ -222,7 +224,7 @@ pull_base_image() {
         log_step "📥" "PULL BASE IMAGE"
         log "Pulling: ${BASE_IMAGE}"
 
-        if docker pull "$BASE_IMAGE" 2>&1 | tee -a "$LOG_FILE"; then
+        if docker pull --platform "${TARGET_PLATFORM:-linux/amd64}" "$BASE_IMAGE" 2>&1 | tee -a "$LOG_FILE"; then
             log_step_done "PULL BASE IMAGE"
         else
             log "  ⚠️  ${PULL_WARNING_MESSAGE} — continuing with local cache"
@@ -245,6 +247,7 @@ build_docker_image() {
     # --progress=plain streams every build step with timestamps
     if docker build \
         --progress=plain \
+        --platform "${TARGET_PLATFORM:-linux/amd64}" \
         -f "${DOCKERFILE_NAME}" \
         --tag "$CUSTOM_IMAGE" \
         --build-arg BASE_IMAGE="$BASE_IMAGE" \
