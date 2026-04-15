@@ -1,87 +1,95 @@
 # Core Data Science Libraries
+# PINNED for PySpark 3.5.x compatibility — do not upgrade past these ceilings:
+#   numpy  < 2.0   (PySpark 3.5.x native extensions not validated with numpy 2.x C-API)
+#   pandas < 3.0   (pandas 3.x Copy-on-Write breaks PySpark pandas bridge)
+#   scipy  1.13.x  (last verified-compatible minor with numpy 1.26.4)
 numpy==1.26.4
-pandas==2.2.1
-scipy==1.12.0
-scikit-learn==1.4.1.post1
+pandas==2.2.3
+scipy==1.13.1
+scikit-learn==1.6.1
 
 # Visualization
-matplotlib==3.8.3
+matplotlib==3.10.8
 seaborn==0.13.2
-plotly==5.19.0
-bokeh==3.3.4
+plotly==6.7.0
+bokeh==3.9.0
 
 # Machine Learning & Deep Learning
-tensorflow==2.15.0
-torch==2.2.1
-torchvision==0.17.1
-xgboost==2.0.3
-lightgbm==4.3.0
-catboost==1.2.3
+tensorflow==2.21.0
+torch==2.11.0
+torchvision==0.26.0
+xgboost==3.2.0
+lightgbm==4.6.0
+catboost==1.2.10
 
 # MLOps & Experiment Tracking
-mlflow==2.11.1
-wandb==0.16.4
-dvc==3.48.4
-great-expectations==0.18.12
+mlflow==3.11.1
+wandb==0.26.0
+dvc==3.67.1
+great-expectations==1.16.0
 
 # Data Processing
-polars==0.20.15
-pyarrow==15.0.1
-openpyxl==3.1.2
-xlrd==2.0.1
+polars==1.39.3
+pyarrow==20.0.0
+openpyxl==3.1.5
+xlrd==2.0.2
 
 # Database Connectors
-psycopg2-binary==2.9.9
-pymongo==4.6.2
-sqlalchemy==2.0.28
-redis==5.0.3
+psycopg2-binary==2.9.11
+pymongo==4.16.0
+sqlalchemy==2.0.49
+redis==7.4.0
+# cx_Oracle is deprecated by Oracle; kept for backward compatibility — use oracledb going forward
 cx_Oracle==8.3.0
-oracledb==2.1.1
+oracledb==3.4.2
 
 # API & Web
-requests==2.31.0
-httpx==0.27.0
-fastapi==0.110.0
-uvicorn==0.28.0
+requests==2.32.3
+httpx==0.28.1
+fastapi==0.115.12
+uvicorn==0.34.0
 
 # Utilities
-python-dotenv==1.0.1
-pyyaml==6.0.1
-tqdm==4.66.2
-joblib==1.3.2
-click==8.1.7
+python-dotenv==1.1.0
+pyyaml==6.0.2
+tqdm==4.67.1
+joblib==1.4.2
+click==8.1.8
 
 # Notebook Enhancements
-ipywidgets==8.1.2
+ipywidgets==8.1.5
 jupyter-dash==0.4.2
-papermill==2.5.0
+papermill==2.6.0
 
 # Testing & Quality
-pytest==8.1.1
-pytest-cov==4.1.0
-hypothesis==6.98.15
+pytest==8.3.5
+pytest-cov==6.1.0
+hypothesis==6.131.5
 
 # Kubernetes Integration
-kubernetes==29.0.0
+kubernetes==31.0.0
 
 # Feature Engineering
-featuretools==1.30.0
-tsfresh==0.20.2
+featuretools==1.31.0
+tsfresh==0.21.0
 
 # NLP (Optional - uncomment if needed)
-# transformers==4.38.2
-# spacy==3.7.4
-# nltk==3.8.1
+# transformers==4.41.0
+# spacy==3.7.5
+# nltk==3.8.2
 
 # Computer Vision (Optional - uncomment if needed)
-# opencv-python==4.9.0.80
-# albumentations==1.4.0
-# pillow==10.2.0
+# opencv-python==4.10.0.84
+# albumentations==1.4.8
+# pillow==10.3.0
 
 # Time Series
-statsmodels==0.14.1
-prophet==1.1.5
+statsmodels==0.14.4
+prophet==1.1.6
 
 # AutoML (Optional - uncomment if needed)
-# auto-sklearn==0.15.0
-# h2o==3.44.0.3
+# h2o==3.46.0.6
+
+# AutoML / Big Data versions are version-linked to system components.
+# They are installed via --build-arg in Dockerfile (defined in utils/.env.local).
+# Do NOT add pyspark, h2o, or h2o-pysparkling here.

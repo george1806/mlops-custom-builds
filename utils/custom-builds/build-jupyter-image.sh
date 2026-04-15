@@ -121,6 +121,7 @@ validate_required_vars() {
         "HARBOR_ADMIN_PASSWORD"
         "JUPYTER_VERSION"
         "BUILD_STAGE"
+        "JAVA_VERSION"
         "SPARK_VERSION"
         "PYSPARK_VERSION"
         "ICEBERG_VERSION"
@@ -128,6 +129,8 @@ validate_required_vars() {
         "ICEBERG_SCALA_VERSION"
         "H2O_VERSION"
         "H2O_PYSPARKLING_VERSION"
+        "H2O_PYSPARKLING_SPARK_COMPAT"
+        "SETUPTOOLS_VERSION"
         "ORACLE_CLIENT_VERSION"
         "TARGET_PLATFORM"
     )
@@ -168,11 +171,13 @@ display_configuration() {
     print_info "Requirements"          "$REQUIREMENTS_FILE"
     print_info "Harbor URL"            "$HARBOR_URL"
     print_info "Harbor Project"        "$HARBOR_PROJECT"
+    print_info "Java JDK"              "OpenJDK ${JAVA_VERSION} (openjdk-${JAVA_VERSION}-jdk-headless)"
     print_info "Spark"                 "${SPARK_VERSION} (hadoop${HADOOP_VERSION})"
     print_info "PySpark"               "$PYSPARK_VERSION"
     print_info "Iceberg"               "${ICEBERG_VERSION} (spark-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION})"
     print_info "h2o"                   "$H2O_VERSION"
-    print_info "h2o-pysparkling"       "$H2O_PYSPARKLING_VERSION"
+    print_info "h2o-pysparkling"       "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"
+    print_info "setuptools"            "$SETUPTOOLS_VERSION"
     print_info "Oracle Instant Client" "$ORACLE_CLIENT_VERSION"
     print_info "Target platform"       "$TARGET_PLATFORM"
     print_info "Log file"              "$LOG_FILE"
@@ -252,6 +257,7 @@ build_docker_image() {
         --tag "$CUSTOM_IMAGE" \
         --build-arg BASE_IMAGE="$BASE_IMAGE" \
         --build-arg REQUIREMENTS_FILE="$REQUIREMENTS_FILE" \
+        --build-arg JAVA_VERSION="${JAVA_VERSION}" \
         --build-arg SPARK_VERSION="${SPARK_VERSION}" \
         --build-arg HADOOP_VERSION="${HADOOP_VERSION}" \
         --build-arg PYSPARK_VERSION="${PYSPARK_VERSION}" \
@@ -260,6 +266,8 @@ build_docker_image() {
         --build-arg ICEBERG_SCALA_VERSION="${ICEBERG_SCALA_VERSION}" \
         --build-arg H2O_VERSION="${H2O_VERSION}" \
         --build-arg H2O_PYSPARKLING_VERSION="${H2O_PYSPARKLING_VERSION}" \
+        --build-arg H2O_PYSPARKLING_SPARK_COMPAT="${H2O_PYSPARKLING_SPARK_COMPAT}" \
+        --build-arg SETUPTOOLS_VERSION="${SETUPTOOLS_VERSION}" \
         --build-arg ORACLE_CLIENT_VERSION="${ORACLE_CLIENT_VERSION}" \
         --label "build-date=${BUILD_DATE}" \
         --label "base-image=${BASE_IMAGE}" \
