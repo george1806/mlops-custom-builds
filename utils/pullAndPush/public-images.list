@@ -1,0 +1,3 @@
+# Public-Registry → Harbor mapping for pull-public-and-push.sh
+# Format: <full-public-source>  ->  <harbor-project>/<image>:<tag>
+docker.io/apache/spark:3.5.8-scala2.12-java17-python3-ubuntu  ->  mlops/spark-base:3.5.8-scala2.12-java17-python3-ubuntu
