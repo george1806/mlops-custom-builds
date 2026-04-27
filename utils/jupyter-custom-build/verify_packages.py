@@ -37,6 +37,10 @@ OPTIONAL = [
     ("hypothesis", "hypothesis", "__version__"),
     ("kubernetes", "kubernetes", "__version__"),
     ("jupyter_dash", "jupyter-dash", "__version__"),
+    # Graph ML — present in standard/full stages; absent in minimal. Soft-warn so minimal builds pass.
+    ("networkx", "networkx", "__version__"),
+    # graphframes-py pip package — import name is 'graphframes'. JAR presence verified separately.
+    ("graphframes", "graphframes-py", "__version__"),
 ]
 
 ok, warn, fail = [], [], []

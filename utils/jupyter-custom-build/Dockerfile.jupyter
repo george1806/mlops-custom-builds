@@ -66,6 +66,32 @@ RUN ICEBERG_JAR="iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_V
     -O "${SPARK_HOME}/jars/${ICEBERG_JAR}" && \
     echo "Apache Iceberg ${ICEBERG_VERSION} JAR installed in ${SPARK_HOME}/jars/"
 
+# Hadoop AWS + AWS SDK Bundle — S3 connectivity for Spark.
+# HADOOP_AWS_VERSION must exactly match Spark's bundled Hadoop (3.3.4 for Spark 3.5.8).
+# AWS_SDK_BUNDLE_VERSION must exactly match the hard dep in hadoop-aws-${HADOOP_AWS_VERSION}.pom.
+ARG HADOOP_AWS_VERSION
+ARG AWS_SDK_BUNDLE_VERSION
+RUN wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/${HADOOP_AWS_VERSION}/hadoop-aws-${HADOOP_AWS_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/hadoop-aws-${HADOOP_AWS_VERSION}.jar" && \
+    echo "hadoop-aws ${HADOOP_AWS_VERSION} installed in ${SPARK_HOME}/jars/" && \
+    wget --timeout=120 --tries=3 \
+    "https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/${AWS_SDK_BUNDLE_VERSION}/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" && \
+    echo "aws-java-sdk-bundle ${AWS_SDK_BUNDLE_VERSION} installed in ${SPARK_HOME}/jars/"
+
+# GraphFrames — graph processing on Spark.
+# Hosted on spark-packages.org (not Maven Central). Version encodes Spark compat + Scala variant.
+# Full artifact name: graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar
+ARG GRAPHFRAMES_VERSION
+ARG GRAPHFRAMES_SPARK_COMPAT
+ARG GRAPHFRAMES_SCALA_VERSION
+RUN GRAPHFRAMES_JAR="graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repos.spark-packages.org/graphframes/graphframes/${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}/${GRAPHFRAMES_JAR}" \
+    -O "${SPARK_HOME}/jars/${GRAPHFRAMES_JAR}" && \
+    echo "GraphFrames ${GRAPHFRAMES_VERSION} JAR installed in ${SPARK_HOME}/jars/"
+
 # Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
 # Oracle version format: 21_21 → instantclient_21_21 dir + 2121000 download path
@@ -162,11 +188,22 @@ RUN pip install --quiet --no-cache-dir "setuptools==${SETUPTOOLS_VERSION}" && \
     python-lsp-server[all] && \
     { rm -rf /home/jovyan/.h2o 2>/dev/null; true; }
 
-# Copy Iceberg JAR into pyspark pip jars dir.
+# Copy Iceberg, hadoop-aws, aws-java-sdk-bundle, and GraphFrames JARs into pyspark pip jars dir.
+# pyspark's pip jars dir is separate from SPARK_HOME/jars — both must contain the JARs for
+# local SparkSession (pip-based) and spark-submit (SPARK_HOME-based) to work.
 RUN PYSPARK_JARS=$(python -c "import pyspark, os; print(os.path.join(os.path.dirname(pyspark.__file__), 'jars'))") && \
     ICEBERG_JAR=$(ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar) && \
     cp "${ICEBERG_JAR}" "${PYSPARK_JARS}/" && \
-    echo "Iceberg JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${ICEBERG_JAR})"
+    echo "Iceberg JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${ICEBERG_JAR})" && \
+    HADOOP_AWS_JAR=$(ls ${SPARK_HOME}/jars/hadoop-aws-*.jar) && \
+    cp "${HADOOP_AWS_JAR}" "${PYSPARK_JARS}/" && \
+    echo "hadoop-aws JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${HADOOP_AWS_JAR})" && \
+    AWS_SDK_JAR=$(ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar) && \
+    cp "${AWS_SDK_JAR}" "${PYSPARK_JARS}/" && \
+    echo "aws-java-sdk-bundle JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${AWS_SDK_JAR})" && \
+    GRAPHFRAMES_JAR=$(ls ${SPARK_HOME}/jars/graphframes-*.jar) && \
+    cp "${GRAPHFRAMES_JAR}" "${PYSPARK_JARS}/" && \
+    echo "GraphFrames JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${GRAPHFRAMES_JAR})"
 
 # Set working directory
 WORKDIR /home/jovyan/work
@@ -185,10 +222,10 @@ RUN echo "--- System components ---" && \
     java -version && \
     $SPARK_HOME/bin/spark-submit --version 2>&1 | head -2 && \
     ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar && echo "✅ Iceberg JAR present" && \
-    python -c "import pyspark, os; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); \
-    import glob; ijar=glob.glob(jars+'/iceberg-spark-runtime-*.jar'); \
-    print('✅ Iceberg JAR in pyspark jars:', ijar[0] if ijar else 'MISSING'); \
-    exit(0 if ijar else 1)" && \
+    ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
+    ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
+    ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
+    python -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
     (sqlplus -V 2>/dev/null && echo "✅ SQL*Plus: Available" || echo "⚠️  SQL*Plus: Not installed (optional)") && \
     echo "" && echo "✅ All system components verified — safe to push to Harbor"
 

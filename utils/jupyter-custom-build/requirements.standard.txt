@@ -46,6 +46,14 @@ kubernetes==31.0.0
 # Time Series
 statsmodels==0.14.4
 
+# Graph Machine Learning
+# networkx: pure Python graph analysis — no numpy/pandas constraints, safe with all PySpark pins.
+# graphframes-py: Python API for the GraphFrames JAR (installed into $SPARK_HOME/jars/).
+#   pip package name is graphframes-py; import name is graphframes.
+#   JAR version (0.8.4-spark3.5-s_2.12) and PyPI version are independently versioned by design.
+networkx==3.6.1
+graphframes-py==0.11.0
+
 # AutoML / Big Data versions are version-linked to system components.
 # They are installed via --build-arg in Dockerfile (defined in utils/.env.local).
 # Do NOT add pyspark, h2o, or h2o-pysparkling here.

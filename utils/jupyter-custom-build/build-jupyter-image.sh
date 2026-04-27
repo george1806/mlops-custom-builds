@@ -127,6 +127,11 @@ validate_required_vars() {
         "ICEBERG_VERSION"
         "ICEBERG_SPARK_COMPAT"
         "ICEBERG_SCALA_VERSION"
+        "HADOOP_AWS_VERSION"
+        "AWS_SDK_BUNDLE_VERSION"
+        "GRAPHFRAMES_VERSION"
+        "GRAPHFRAMES_SPARK_COMPAT"
+        "GRAPHFRAMES_SCALA_VERSION"
         "H2O_VERSION"
         "H2O_PYSPARKLING_VERSION"
         "H2O_PYSPARKLING_SPARK_COMPAT"
@@ -175,6 +180,9 @@ display_configuration() {
     print_info "Spark"                 "${SPARK_VERSION} (hadoop${HADOOP_VERSION})"
     print_info "PySpark"               "$PYSPARK_VERSION"
     print_info "Iceberg"               "${ICEBERG_VERSION} (spark-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION})"
+    print_info "hadoop-aws"            "${HADOOP_AWS_VERSION}"
+    print_info "aws-java-sdk-bundle"   "${AWS_SDK_BUNDLE_VERSION}"
+    print_info "GraphFrames"           "${GRAPHFRAMES_VERSION} (spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION})"
     print_info "h2o"                   "$H2O_VERSION"
     print_info "h2o-pysparkling"       "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"
     print_info "setuptools"            "$SETUPTOOLS_VERSION"
@@ -264,6 +272,11 @@ build_docker_image() {
         --build-arg ICEBERG_VERSION="${ICEBERG_VERSION}" \
         --build-arg ICEBERG_SPARK_COMPAT="${ICEBERG_SPARK_COMPAT}" \
         --build-arg ICEBERG_SCALA_VERSION="${ICEBERG_SCALA_VERSION}" \
+        --build-arg HADOOP_AWS_VERSION="${HADOOP_AWS_VERSION}" \
+        --build-arg AWS_SDK_BUNDLE_VERSION="${AWS_SDK_BUNDLE_VERSION}" \
+        --build-arg GRAPHFRAMES_VERSION="${GRAPHFRAMES_VERSION}" \
+        --build-arg GRAPHFRAMES_SPARK_COMPAT="${GRAPHFRAMES_SPARK_COMPAT}" \
+        --build-arg GRAPHFRAMES_SCALA_VERSION="${GRAPHFRAMES_SCALA_VERSION}" \
         --build-arg H2O_VERSION="${H2O_VERSION}" \
         --build-arg H2O_PYSPARKLING_VERSION="${H2O_PYSPARKLING_VERSION}" \
         --build-arg H2O_PYSPARKLING_SPARK_COMPAT="${H2O_PYSPARKLING_SPARK_COMPAT}" \
