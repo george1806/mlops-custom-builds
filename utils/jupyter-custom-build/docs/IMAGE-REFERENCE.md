@@ -1,4 +1,5 @@
 # Custom Jupyter Image — Stack Reference
+
 **Last updated:** 2026-04-15
 **Base image:** `harbor/mlops/jupyter:1.9.1`
 **Maintained by:** MLOps Team
@@ -15,11 +16,11 @@ baked into the image at build time. No internet access is required at runtime.
 Three build stages are available. Each stage is a complete, self-contained image; they are
 not layered on top of each other at runtime.
 
-| Stage | Image Size | Build Time | Purpose |
-|---|---|---|---|
-| `minimal` | ~2–3 GB | ~2–3 min | Core data science + Oracle + Trino |
-| `standard` | ~4–5 GB | ~5–8 min | Full ML stack + MLflow + Spark/H2O |
-| `full` | ~8–10 GB | ~15–20 min | Complete ML/DL including TensorFlow and PyTorch |
+| Stage      | Image Size | Build Time | Purpose                                         |
+| ---------- | ---------- | ---------- | ----------------------------------------------- |
+| `minimal`  | ~2–3 GB    | ~2–3 min   | Core data science + Oracle + Trino              |
+| `standard` | ~4–5 GB    | ~5–8 min   | Full ML stack + MLflow + Spark/H2O              |
+| `full`     | ~8–10 GB   | ~15–20 min | Complete ML/DL including TensorFlow and PyTorch |
 
 > The **standard** stage is the default and recommended for most ML pipeline workloads.
 > Use **full** only when deep learning frameworks (TensorFlow, PyTorch) are needed.
@@ -32,19 +33,19 @@ These components are installed at the OS/JVM/binary level and apply to **all sta
 Their versions are controlled exclusively by `utils/.env.local` — no hardcoding in the
 Dockerfile.
 
-| Component | Version | Notes |
-|---|---|---|
-| **Java JDK** | OpenJDK 17 (64-bit) | Full JDK, not JRE. Spark 3.5.x supports Java 8/11/17 only — Java 21 requires Spark 4.x. |
-| **Apache Spark** | 3.5.8 (Hadoop 3) | LTS series. Latest patch: released 2026-01-15. |
-| **PySpark** | 3.5.8 | Must exactly match the Spark binary version. |
-| **Apache Iceberg** | 1.10.1 | JAR: `iceberg-spark-runtime-3.5_2.12`. Scala 2.12 — required for Spark 3.5.x. |
-| **hadoop-aws** | 3.3.4 | S3A connector. Version must exactly match Spark's bundled Hadoop (3.3.4 for Spark 3.5.8). |
-| **aws-java-sdk-bundle** | 1.12.262 | AWS SDK. Hard dep of hadoop-aws 3.3.4 — version locked to its POM declaration. |
-| **GraphFrames** | 0.8.4 | Graph processing. JAR: `graphframes-0.8.4-spark3.5-s_2.12`. Hosted on spark-packages.org. |
-| **H2O** | 3.46.0.6 | Standalone AutoML. Version is locked by PySparkling (see below). |
-| **H2O PySparkling** | 3.46.0.6.post1 | Package: `h2o-pysparkling-3.5`. Must align with Spark major.minor. |
-| **Oracle Instant Client** | 21c (21.21) | Provides `libclntsh.so` for both `cx-Oracle` and `oracledb`. |
-| **Oracle SQL\*Plus** | 21c | Optional; installed alongside Instant Client. |
+| Component                 | Version             | Notes                                                                                     |
+| ------------------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| **Java JDK**              | OpenJDK 17 (64-bit) | Full JDK, not JRE. Spark 3.5.x supports Java 8/11/17 only — Java 21 requires Spark 4.x.   |
+| **Apache Spark**          | 3.5.8 (Hadoop 3)    | LTS series. Latest patch: released 2026-01-15.                                            |
+| **PySpark**               | 3.5.8               | Must exactly match the Spark binary version.                                              |
+| **Apache Iceberg**        | 1.10.1              | JAR: `iceberg-spark-runtime-3.5_2.12`. Scala 2.12 — required for Spark 3.5.x.             |
+| **hadoop-aws**            | 3.3.4               | S3A connector. Version must exactly match Spark's bundled Hadoop (3.3.4 for Spark 3.5.8). |
+| **aws-java-sdk-bundle**   | 1.12.262            | AWS SDK. Hard dep of hadoop-aws 3.3.4 — version locked to its POM declaration.            |
+| **GraphFrames**           | 0.8.4               | Graph processing. JAR: `graphframes-0.8.4-spark3.5-s_2.12`. Hosted on spark-packages.org. |
+| **H2O**                   | 3.46.0.6            | Standalone AutoML. Version is locked by PySparkling (see below).                          |
+| **H2O PySparkling**       | 3.46.0.6.post1      | Package: `h2o-pysparkling-3.5`. Must align with Spark major.minor.                        |
+| **Oracle Instant Client** | 21c (21.21)         | Provides `libclntsh.so` for both `cx-Oracle` and `oracledb`.                              |
+| **Oracle SQL\*Plus**      | 21c                 | Optional; installed alongside Instant Client.                                             |
 
 ### Version lock constraints
 
@@ -71,46 +72,46 @@ These packages are present in `minimal`, `standard`, and `full`.
 
 **Core Science** _(PySpark-constrained — see pinning note below)_
 
-| Package | Version |
-|---|---|
-| `numpy` | 1.26.4 |
-| `pandas` | 2.2.3 |
-| `scikit-learn` | 1.6.1 |
+| Package        | Version |
+| -------------- | ------- |
+| `numpy`        | 1.26.4  |
+| `pandas`       | 2.2.3   |
+| `scikit-learn` | 1.6.1   |
 
 **Visualization**
 
-| Package | Version |
-|---|---|
-| `matplotlib` | 3.10.8 |
-| `seaborn` | 0.13.2 |
+| Package      | Version |
+| ------------ | ------- |
+| `matplotlib` | 3.10.8  |
+| `seaborn`    | 0.13.2  |
 
 **Database Connectors**
 
-| Package | Version | Notes |
-|---|---|---|
-| `oracledb` | 3.4.2 | Official Oracle driver — actively developed |
-| `cx-Oracle` | 8.3.0 | Deprecated by Oracle (2023). Kept for backward compatibility. Migrate usage to `oracledb`. |
+| Package     | Version | Notes                                                                                      |
+| ----------- | ------- | ------------------------------------------------------------------------------------------ |
+| `oracledb`  | 3.4.2   | Official Oracle driver — actively developed                                                |
+| `cx-Oracle` | 8.3.0   | Deprecated by Oracle (2023). Kept for backward compatibility. Migrate usage to `oracledb`. |
 
 **Notebook & Testing**
 
-| Package | Version |
-|---|---|
-| `ipywidgets` | 8.1.5 |
-| `papermill` | 2.6.0 |
-| `jupyterlab-git` | 0.51.0 |
-| `pytest` | 8.3.5 |
-| `pytest-cov` | 6.1.0 |
+| Package          | Version |
+| ---------------- | ------- |
+| `ipywidgets`     | 8.1.5   |
+| `papermill`      | 2.6.0   |
+| `jupyterlab-git` | 0.51.0  |
+| `pytest`         | 8.3.5   |
+| `pytest-cov`     | 6.1.0   |
 
 **Utilities**
 
-| Package | Version |
-|---|---|
-| `minio` | 7.2.20 |
-| `python-dotenv` | 1.1.0 |
-| `pyyaml` | 6.0.2 |
-| `tqdm` | 4.67.1 |
-| `joblib` | 1.4.2 |
-| `click` | 8.1.8 |
+| Package         | Version |
+| --------------- | ------- |
+| `minio`         | 7.2.20  |
+| `python-dotenv` | 1.1.0   |
+| `pyyaml`        | 6.0.2   |
+| `tqdm`          | 4.67.1  |
+| `joblib`        | 1.4.2   |
+| `click`         | 8.1.8   |
 
 ---
 
@@ -120,26 +121,26 @@ Packages listed above **plus**:
 
 **Extended Data Science**
 
-| Package | Version |
-|---|---|
-| `scipy` | 1.13.1 |
-| `openpyxl` | 3.1.5 |
-| `xlrd` | 2.0.2 |
+| Package    | Version |
+| ---------- | ------- |
+| `scipy`    | 1.13.1  |
+| `openpyxl` | 3.1.5   |
+| `xlrd`     | 2.0.2   |
 
 **Additional Database Connectors**
 
-| Package | Version |
-|---|---|
-| `psycopg2-binary` | 2.9.11 |
-| `sqlalchemy` | 2.0.49 |
-| `trino` | 0.337.0 |
+| Package           | Version |
+| ----------------- | ------- |
+| `psycopg2-binary` | 2.9.11  |
+| `sqlalchemy`      | 2.0.49  |
+| `trino`           | 0.337.0 |
 
 **API & Web**
 
-| Package | Version |
-|---|---|
-| `requests` | 2.32.3 |
-| `httpx` | 0.28.1 |
+| Package    | Version |
+| ---------- | ------- |
+| `requests` | 2.32.3  |
+| `httpx`    | 0.28.1  |
 
 ---
 
@@ -149,44 +150,44 @@ Everything in Minimal **plus**:
 
 **Gradient Boosting**
 
-| Package | Version |
-|---|---|
-| `xgboost` | 3.2.0 |
-| `lightgbm` | 4.6.0 |
-| `catboost` | 1.2.10 |
+| Package    | Version |
+| ---------- | ------- |
+| `xgboost`  | 3.2.0   |
+| `lightgbm` | 4.6.0   |
+| `catboost` | 1.2.10  |
 
 **MLOps**
 
-| Package | Version |
-|---|---|
-| `mlflow` | 3.11.1 |
+| Package  | Version |
+| -------- | ------- |
+| `mlflow` | 3.11.1  |
 
 **Visualization**
 
-| Package | Version |
-|---|---|
-| `plotly` | 6.7.0 |
+| Package  | Version |
+| -------- | ------- |
+| `plotly` | 6.7.0   |
 
 **Time Series**
 
-| Package | Version |
-|---|---|
-| `statsmodels` | 0.14.4 |
+| Package       | Version |
+| ------------- | ------- |
+| `statsmodels` | 0.14.4  |
 
 **Graph Machine Learning**
 
-| Package | Version | Notes |
-|---|---|---|
-| `networkx` | 3.6.1 | Pure Python graph analysis. No numpy/pandas constraints — safe with all PySpark pins. |
-| `graphframes-py` | 0.11.0 | Python API for the GraphFrames JAR. pip name: `graphframes-py`; import name: `graphframes`. JAR and PyPI versions are independently numbered. |
+| Package          | Version | Notes                                                                                                                                         |
+| ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `networkx`       | 3.6.1   | Pure Python graph analysis. No numpy/pandas constraints — safe with all PySpark pins.                                                         |
+| `graphframes-py` | 0.11.0  | Python API for the GraphFrames JAR. pip name: `graphframes-py`; import name: `graphframes`. JAR and PyPI versions are independently numbered. |
 
 **Infrastructure**
 
-| Package | Version |
-|---|---|
-| `kubernetes` | 31.0.0 |
-| `hypothesis` | 6.131.5 |
-| `jupyter-dash` | 0.4.2 |
+| Package        | Version |
+| -------------- | ------- |
+| `kubernetes`   | 31.0.0  |
+| `hypothesis`   | 6.131.5 |
+| `jupyter-dash` | 0.4.2   |
 
 ---
 
@@ -196,57 +197,57 @@ Everything in Standard **plus**:
 
 **Deep Learning**
 
-| Package | Version | Notes |
-|---|---|---|
-| `tensorflow` | 2.21.0 | Latest TF 2.x; compatible with numpy 1.26.4 |
-| `torch` | 2.11.0 | PyTorch 2.x LTS |
-| `torchvision` | 0.26.0 | Must match torch version exactly |
+| Package       | Version | Notes                                       |
+| ------------- | ------- | ------------------------------------------- |
+| `tensorflow`  | 2.21.0  | Latest TF 2.x; compatible with numpy 1.26.4 |
+| `torch`       | 2.11.0  | PyTorch 2.x LTS                             |
+| `torchvision` | 0.26.0  | Must match torch version exactly            |
 
 **Extended MLOps**
 
-| Package | Version | Notes |
-|---|---|---|
-| `wandb` | 0.26.0 | Weights & Biases experiment tracking |
-| `dvc` | 3.67.1 | Data version control |
-| `great-expectations` | 1.16.0 | See upgrade note below |
+| Package              | Version | Notes                                |
+| -------------------- | ------- | ------------------------------------ |
+| `wandb`              | 0.26.0  | Weights & Biases experiment tracking |
+| `dvc`                | 3.67.1  | Data version control                 |
+| `great-expectations` | 1.16.0  | See upgrade note below               |
 
 **High-Performance Data Processing**
 
-| Package | Version |
-|---|---|
-| `polars` | 1.39.3 |
-| `pyarrow` | 20.0.0 |
-| `openpyxl` | 3.1.5 |
-| `xlrd` | 2.0.2 |
+| Package    | Version |
+| ---------- | ------- |
+| `polars`   | 1.39.3  |
+| `pyarrow`  | 20.0.0  |
+| `openpyxl` | 3.1.5   |
+| `xlrd`     | 2.0.2   |
 
 **Extended Database Connectors**
 
-| Package | Version |
-|---|---|
-| `psycopg2-binary` | 2.9.11 |
-| `pymongo` | 4.16.0 |
-| `sqlalchemy` | 2.0.49 |
-| `redis` | 7.4.0 |
-| `trino` | 0.337.0 |
+| Package           | Version |
+| ----------------- | ------- |
+| `psycopg2-binary` | 2.9.11  |
+| `pymongo`         | 4.16.0  |
+| `sqlalchemy`      | 2.0.49  |
+| `redis`           | 7.4.0   |
+| `trino`           | 0.337.0 |
 
 **API & Web**
 
-| Package | Version |
-|---|---|
-| `requests` | 2.32.3 |
-| `httpx` | 0.28.1 |
-| `fastapi` | 0.115.12 |
-| `uvicorn` | 0.34.0 |
+| Package    | Version  |
+| ---------- | -------- |
+| `requests` | 2.32.3   |
+| `httpx`    | 0.28.1   |
+| `fastapi`  | 0.115.12 |
+| `uvicorn`  | 0.34.0   |
 
 **Feature Engineering & Time Series**
 
-| Package | Version |
-|---|---|
-| `featuretools` | 1.31.0 |
-| `tsfresh` | 0.21.0 |
-| `prophet` | 1.1.6 |
-| `scipy` | 1.13.1 |
-| `bokeh` | 3.9.0 |
+| Package        | Version |
+| -------------- | ------- |
+| `featuretools` | 1.31.0  |
+| `tsfresh`      | 0.21.0  |
+| `prophet`      | 1.1.6   |
+| `scipy`        | 1.13.1  |
+| `bokeh`        | 3.9.0   |
 
 ---
 
@@ -318,32 +319,33 @@ H2O_PYSPARKLING_VERSION=3.46.0.7.post1
 ```
 
 Then rebuild:
+
 ```bash
-cd utils/custom-builds
+cd utils/jupyter-custom-build
 ./build-jupyter-image.sh
 ```
 
 ### Key build-arg variables (`.env.local` → Dockerfile)
 
-| Variable | Drives |
-|---|---|
-| `JAVA_VERSION` | `openjdk-${JAVA_VERSION}-jdk-headless` install + `JAVA_HOME` path |
-| `SPARK_VERSION` | Spark binary download URL |
-| `HADOOP_VERSION` | Spark bundle variant (`spark-X.Y.Z-bin-hadoopN.tgz`) |
-| `PYSPARK_VERSION` | `pip install pyspark==` |
-| `ICEBERG_VERSION` | Iceberg JAR filename + Maven download URL |
-| `ICEBERG_SPARK_COMPAT` | Iceberg JAR Spark compat segment (e.g. `3.5`) |
-| `ICEBERG_SCALA_VERSION` | Iceberg JAR Scala segment (e.g. `2.12`) |
-| `HADOOP_AWS_VERSION` | hadoop-aws JAR version — must match Spark's bundled Hadoop exactly |
-| `AWS_SDK_BUNDLE_VERSION` | aws-java-sdk-bundle JAR — must match hadoop-aws POM hard dep |
-| `GRAPHFRAMES_VERSION` | GraphFrames upstream release version (e.g. `0.8.4`) |
-| `GRAPHFRAMES_SPARK_COMPAT` | GraphFrames Spark compat segment — must match `SPARK_VERSION` major.minor |
-| `GRAPHFRAMES_SCALA_VERSION` | GraphFrames Scala segment — must match `ICEBERG_SCALA_VERSION` |
-| `H2O_VERSION` | `pip install h2o==` |
-| `H2O_PYSPARKLING_SPARK_COMPAT` | PySparkling package name: `h2o-pysparkling-${COMPAT}` |
-| `H2O_PYSPARKLING_VERSION` | PySparkling pip version |
-| `SETUPTOOLS_VERSION` | setuptools pin required by PySparkling and cx-Oracle builds |
-| `ORACLE_CLIENT_VERSION` | Oracle Instant Client download path and directory name |
+| Variable                       | Drives                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `JAVA_VERSION`                 | `openjdk-${JAVA_VERSION}-jdk-headless` install + `JAVA_HOME` path         |
+| `SPARK_VERSION`                | Spark binary download URL                                                 |
+| `HADOOP_VERSION`               | Spark bundle variant (`spark-X.Y.Z-bin-hadoopN.tgz`)                      |
+| `PYSPARK_VERSION`              | `pip install pyspark==`                                                   |
+| `ICEBERG_VERSION`              | Iceberg JAR filename + Maven download URL                                 |
+| `ICEBERG_SPARK_COMPAT`         | Iceberg JAR Spark compat segment (e.g. `3.5`)                             |
+| `ICEBERG_SCALA_VERSION`        | Iceberg JAR Scala segment (e.g. `2.12`)                                   |
+| `HADOOP_AWS_VERSION`           | hadoop-aws JAR version — must match Spark's bundled Hadoop exactly        |
+| `AWS_SDK_BUNDLE_VERSION`       | aws-java-sdk-bundle JAR — must match hadoop-aws POM hard dep              |
+| `GRAPHFRAMES_VERSION`          | GraphFrames upstream release version (e.g. `0.8.4`)                       |
+| `GRAPHFRAMES_SPARK_COMPAT`     | GraphFrames Spark compat segment — must match `SPARK_VERSION` major.minor |
+| `GRAPHFRAMES_SCALA_VERSION`    | GraphFrames Scala segment — must match `ICEBERG_SCALA_VERSION`            |
+| `H2O_VERSION`                  | `pip install h2o==`                                                       |
+| `H2O_PYSPARKLING_SPARK_COMPAT` | PySparkling package name: `h2o-pysparkling-${COMPAT}`                     |
+| `H2O_PYSPARKLING_VERSION`      | PySparkling pip version                                                   |
+| `SETUPTOOLS_VERSION`           | setuptools pin required by PySparkling and cx-Oracle builds               |
+| `ORACLE_CLIENT_VERSION`        | Oracle Instant Client download path and directory name                    |
 
 ### Adding a package
 
@@ -469,12 +471,12 @@ and the pyspark pip jars directory.
 
 ## Related Files
 
-| File | Purpose |
-|---|---|
-| `utils/.env.local` | All component versions and build configuration |
-| `utils/.env.template` | Template for new environments — copy to `.env.local` |
-| `Dockerfile.jupyter` | Full image definition — no hardcoded versions |
-| `build-jupyter-image.sh` | Build and push pipeline |
-| `verify_packages.py` | In-image package verification script |
-| `docs/spark-3.5.8-compatibility-report.md` | Full compatibility research and upgrade rationale |
-| `README.md` | Build instructions, Airflow usage, troubleshooting |
+| File                                       | Purpose                                              |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `utils/.env.local`                         | All component versions and build configuration       |
+| `utils/.env.template`                      | Template for new environments — copy to `.env.local` |
+| `Dockerfile.jupyter`                       | Full image definition — no hardcoded versions        |
+| `build-jupyter-image.sh`                   | Build and push pipeline                              |
+| `verify_packages.py`                       | In-image package verification script                 |
+| `docs/spark-3.5.8-compatibility-report.md` | Full compatibility research and upgrade rationale    |
+| `README.md`                                | Build instructions, Airflow usage, troubleshooting   |
