@@ -1,0 +1,37 @@
+# Full Spark executor — keep version pins identical to
+# utils/jupyter-custom-build/requirements.full.txt for any shared lib.
+# pyspark, h2o, h2o-pysparkling are installed via --build-arg in the Dockerfile.
+
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.13.1
+scikit-learn==1.6.1
+
+tensorflow==2.21.0
+torch==2.11.0
+torchvision==0.26.0
+xgboost==3.2.0
+lightgbm==4.6.0
+catboost==1.2.10
+
+mlflow==3.11.1
+
+polars==1.39.3
+pyarrow==20.0.0
+openpyxl==3.1.5
+xlrd==2.0.2
+
+minio==7.2.20
+
+pyyaml==6.0.2
+tqdm==4.67.1
+joblib==1.4.2
+
+featuretools==1.31.0
+tsfresh==0.21.0
+
+statsmodels==0.14.4
+prophet==1.1.6
+
+networkx==3.4.2
+graphframes-py==0.11.0

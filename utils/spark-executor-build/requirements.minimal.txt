@@ -1,0 +1,16 @@
+# Minimal Spark executor — keep version pins identical to
+# utils/jupyter-custom-build/requirements.minimal.txt for any shared lib.
+# pyspark, h2o, h2o-pysparkling are installed via --build-arg in the Dockerfile.
+
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.6.1
+
+openpyxl==3.1.5
+xlrd==2.0.2
+
+minio==7.2.20
+
+pyyaml==6.0.2
+tqdm==4.67.1
+joblib==1.4.2

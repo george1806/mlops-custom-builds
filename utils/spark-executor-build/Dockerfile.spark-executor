@@ -1,0 +1,93 @@
+# Spark executor image — version-locked to utils/jupyter-custom-build via shared
+# build-args from utils/.env.local. Driver and executor must share SPARK_VERSION,
+# PYSPARK_VERSION, all four JAR versions, H2O versions, and pandas/numpy/pyarrow.
+# hadolint ignore=DL3006
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG ICEBERG_VERSION
+ARG ICEBERG_SPARK_COMPAT
+ARG ICEBERG_SCALA_VERSION
+RUN ICEBERG_JAR="iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}-${ICEBERG_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}/${ICEBERG_VERSION}/${ICEBERG_JAR}" \
+    -O "${SPARK_HOME}/jars/${ICEBERG_JAR}" && \
+    echo "Apache Iceberg ${ICEBERG_VERSION} JAR installed in ${SPARK_HOME}/jars/"
+
+ARG HADOOP_AWS_VERSION
+ARG AWS_SDK_BUNDLE_VERSION
+RUN wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/${HADOOP_AWS_VERSION}/hadoop-aws-${HADOOP_AWS_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/hadoop-aws-${HADOOP_AWS_VERSION}.jar" && \
+    echo "hadoop-aws ${HADOOP_AWS_VERSION} installed in ${SPARK_HOME}/jars/" && \
+    wget --timeout=120 --tries=3 \
+    "https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/${AWS_SDK_BUNDLE_VERSION}/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" && \
+    echo "aws-java-sdk-bundle ${AWS_SDK_BUNDLE_VERSION} installed in ${SPARK_HOME}/jars/"
+
+ARG GRAPHFRAMES_VERSION
+ARG GRAPHFRAMES_SPARK_COMPAT
+ARG GRAPHFRAMES_SCALA_VERSION
+RUN GRAPHFRAMES_JAR="graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repos.spark-packages.org/graphframes/graphframes/${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}/${GRAPHFRAMES_JAR}" \
+    -O "${SPARK_HOME}/jars/${GRAPHFRAMES_JAR}" && \
+    echo "GraphFrames ${GRAPHFRAMES_VERSION} JAR installed in ${SPARK_HOME}/jars/"
+
+ARG REQUIREMENTS_FILE
+COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
+
+ARG PYSPARK_VERSION
+ARG H2O_VERSION
+ARG H2O_PYSPARKLING_VERSION
+ARG H2O_PYSPARKLING_SPARK_COMPAT
+ARG SETUPTOOLS_VERSION
+
+RUN python3 -m pip install --quiet --no-cache-dir "setuptools==${SETUPTOOLS_VERSION}" && \
+    python3 -m pip install --no-build-isolation --no-cache-dir --timeout 300 -r /tmp/requirements.txt && \
+    python3 -m pip install --no-build-isolation --no-cache-dir --timeout 300 \
+    "pyspark==${PYSPARK_VERSION}" \
+    "h2o==${H2O_VERSION}" \
+    "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"
+
+RUN PYSPARK_JARS=$(python3 -c "import pyspark, os; print(os.path.join(os.path.dirname(pyspark.__file__), 'jars'))") && \
+    cp ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/hadoop-aws-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/graphframes-*.jar "${PYSPARK_JARS}/" && \
+    echo "JARs mirrored into pyspark pip jars: ${PYSPARK_JARS}"
+
+COPY verify_packages.py /tmp/verify_packages.py
+RUN python3 /tmp/verify_packages.py
+
+ARG SPARK_VERSION
+RUN echo "--- System components ---" && \
+    java -version && \
+    $SPARK_HOME/bin/spark-submit --version 2>&1 | head -2 && \
+    ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar && echo "✅ Iceberg JAR present" && \
+    ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
+    ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
+    ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
+    python3 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
+    echo "" && echo "✅ All system components verified — safe to push to Harbor"
+
+USER 185
+WORKDIR /opt/spark/work-dir
+
+LABEL maintainer="MLOps Team"
+LABEL description="Spark executor image for offline MLOps — version-locked to the custom Jupyter driver"
+LABEL spark.version="${SPARK_VERSION}"
+LABEL pyspark.version="${PYSPARK_VERSION}"
+LABEL iceberg.version="${ICEBERG_VERSION}"
+LABEL h2o.version="${H2O_VERSION}"
+LABEL pysparkling.version="${H2O_PYSPARKLING_VERSION}"
+LABEL includes="pyspark,h2o,pysparkling,Apache-Spark,Apache-Iceberg,hadoop-aws,aws-java-sdk-bundle,GraphFrames"
