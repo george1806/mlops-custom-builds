@@ -14,6 +14,23 @@ RUN apt-get update \
     wget \
     && rm -rf /var/lib/apt/lists/*
 
+# Install python3.11 alongside system python3.10 to match Jupyter driver's 3.11.x.
+# Never repoint /usr/bin/python3 — it breaks Ubuntu's apt/cloud-init helpers.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends software-properties-common gnupg \
+    && add-apt-repository -y ppa:deadsnakes/ppa \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        python3.11 \
+        python3.11-dev \
+        python3.11-venv \
+    && python3.11 -m ensurepip --upgrade \
+    && python3.11 -m pip install --no-cache-dir --upgrade pip wheel \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYSPARK_PYTHON=/usr/bin/python3.11 \
+    PYSPARK_DRIVER_PYTHON=/usr/bin/python3.11
+
 ARG ICEBERG_VERSION
 ARG ICEBERG_SPARK_COMPAT
 ARG ICEBERG_SCALA_VERSION
@@ -52,14 +69,18 @@ ARG H2O_PYSPARKLING_VERSION
 ARG H2O_PYSPARKLING_SPARK_COMPAT
 ARG SETUPTOOLS_VERSION
 
-RUN python3 -m pip install --quiet --no-cache-dir "setuptools==${SETUPTOOLS_VERSION}" && \
-    python3 -m pip install --no-build-isolation --no-cache-dir --timeout 300 -r /tmp/requirements.txt && \
-    python3 -m pip install --no-build-isolation --no-cache-dir --timeout 300 \
+# --ignore-installed on requirements lines: avoids pip trying to uninstall
+# apt-managed Python packages (e.g. python3-blinker) that lack RECORD metadata.
+# NOT used on setuptools — it has RECORD and must downgrade cleanly, otherwise
+# we end up with a mixed-version setuptools that breaks the pyspark sdist build.
+RUN python3.11 -m pip install --quiet --no-cache-dir "setuptools==${SETUPTOOLS_VERSION}" && \
+    python3.11 -m pip install --no-build-isolation --no-cache-dir --timeout 300 --ignore-installed -r /tmp/requirements.txt && \
+    python3.11 -m pip install --no-build-isolation --no-cache-dir --timeout 300 --ignore-installed \
     "pyspark==${PYSPARK_VERSION}" \
     "h2o==${H2O_VERSION}" \
     "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"
 
-RUN PYSPARK_JARS=$(python3 -c "import pyspark, os; print(os.path.join(os.path.dirname(pyspark.__file__), 'jars'))") && \
+RUN PYSPARK_JARS=$(python3.11 -c "import pyspark, os; print(os.path.join(os.path.dirname(pyspark.__file__), 'jars'))") && \
     cp ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar "${PYSPARK_JARS}/" && \
     cp ${SPARK_HOME}/jars/hadoop-aws-*.jar "${PYSPARK_JARS}/" && \
     cp ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar "${PYSPARK_JARS}/" && \
@@ -67,7 +88,7 @@ RUN PYSPARK_JARS=$(python3 -c "import pyspark, os; print(os.path.join(os.path.di
     echo "JARs mirrored into pyspark pip jars: ${PYSPARK_JARS}"
 
 COPY verify_packages.py /tmp/verify_packages.py
-RUN python3 /tmp/verify_packages.py
+RUN python3.11 /tmp/verify_packages.py
 
 ARG SPARK_VERSION
 RUN echo "--- System components ---" && \
@@ -77,7 +98,7 @@ RUN echo "--- System components ---" && \
     ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
     ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
     ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
-    python3 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
+    python3.11 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
     echo "" && echo "✅ All system components verified — safe to push to Harbor"
 
 USER 185
