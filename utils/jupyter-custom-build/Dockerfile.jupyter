@@ -44,8 +44,9 @@ ARG SPARK_VERSION
 ARG HADOOP_VERSION
 ENV SPARK_HOME=/opt/spark
 ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
-ENV PYSPARK_PYTHON=python3
-ENV PYSPARK_DRIVER_PYTHON=python3
+# Absolute paths — bare "python3" propagates to executors and resolves to /usr/bin/python3 → 3.10 (PYTHON_VERSION_MISMATCH).
+ENV PYSPARK_PYTHON=/usr/bin/python3.11
+ENV PYSPARK_DRIVER_PYTHON=/opt/conda/envs/mlrun/bin/python3.11
 
 RUN mkdir -p /opt/spark && \
     cd /opt && \
@@ -151,8 +152,8 @@ RUN echo '#!/bin/bash' > /usr/local/bin/init-runtime.sh && \
     echo 'export ORACLE_HOME=/opt/oracle' >> /usr/local/bin/init-runtime.sh && \
     echo 'export SPARK_HOME=/opt/spark' >> /usr/local/bin/init-runtime.sh && \
     echo 'export PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH' >> /usr/local/bin/init-runtime.sh && \
-    echo 'export PYSPARK_PYTHON=python3' >> /usr/local/bin/init-runtime.sh && \
-    echo 'export PYSPARK_DRIVER_PYTHON=python3' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export PYSPARK_PYTHON=/usr/bin/python3.11' >> /usr/local/bin/init-runtime.sh && \
+    echo 'export PYSPARK_DRIVER_PYTHON=/opt/conda/envs/mlrun/bin/python3.11' >> /usr/local/bin/init-runtime.sh && \
     chmod +x /usr/local/bin/init-runtime.sh
 
 # Switch back to jovyan user
