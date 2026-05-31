@@ -51,6 +51,13 @@ RUN wget --timeout=60 --tries=3 \
     -O "${SPARK_HOME}/jars/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" && \
     echo "aws-java-sdk-bundle ${AWS_SDK_BUNDLE_VERSION} installed in ${SPARK_HOME}/jars/"
 
+# Trino JDBC — version-locked to the Jupyter driver via TRINO_JDBC_VERSION in utils/.env.local.
+ARG TRINO_JDBC_VERSION
+RUN wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/io/trino/trino-jdbc/${TRINO_JDBC_VERSION}/trino-jdbc-${TRINO_JDBC_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/trino-jdbc-${TRINO_JDBC_VERSION}.jar" && \
+    echo "Trino JDBC ${TRINO_JDBC_VERSION} JAR installed in ${SPARK_HOME}/jars/"
+
 ARG GRAPHFRAMES_VERSION
 ARG GRAPHFRAMES_SPARK_COMPAT
 ARG GRAPHFRAMES_SCALA_VERSION
@@ -85,6 +92,7 @@ RUN PYSPARK_JARS=$(python3.11 -c "import pyspark, os; print(os.path.join(os.path
     cp ${SPARK_HOME}/jars/hadoop-aws-*.jar "${PYSPARK_JARS}/" && \
     cp ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar "${PYSPARK_JARS}/" && \
     cp ${SPARK_HOME}/jars/graphframes-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/trino-jdbc-*.jar "${PYSPARK_JARS}/" && \
     echo "JARs mirrored into pyspark pip jars: ${PYSPARK_JARS}"
 
 COPY verify_packages.py /tmp/verify_packages.py
@@ -98,7 +106,8 @@ RUN echo "--- System components ---" && \
     ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
     ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
     ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
-    python3.11 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
+    ls ${SPARK_HOME}/jars/trino-jdbc-*.jar && echo "✅ Trino JDBC JAR present" && \
+    python3.11 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar'),('Trino-JDBC','trino-jdbc-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
     echo "" && echo "✅ All system components verified — safe to push to Harbor"
 
 USER 185
@@ -111,4 +120,5 @@ LABEL pyspark.version="${PYSPARK_VERSION}"
 LABEL iceberg.version="${ICEBERG_VERSION}"
 LABEL h2o.version="${H2O_VERSION}"
 LABEL pysparkling.version="${H2O_PYSPARKLING_VERSION}"
-LABEL includes="pyspark,h2o,pysparkling,Apache-Spark,Apache-Iceberg,hadoop-aws,aws-java-sdk-bundle,GraphFrames"
+LABEL trino.jdbc.version="${TRINO_JDBC_VERSION}"
+LABEL includes="pyspark,h2o,pysparkling,Apache-Spark,Apache-Iceberg,hadoop-aws,aws-java-sdk-bundle,GraphFrames,Trino-JDBC"

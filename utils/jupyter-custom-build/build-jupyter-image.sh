@@ -21,6 +21,11 @@ BASE_IMAGE=""
 CUSTOM_IMAGE=""
 REQUIREMENTS_FILE=""
 
+# Dispatch flags (populated by parse_args)
+MODE="full"
+SKIP_SMOKE="false"
+LAST_TAG_FILE="${SCRIPT_DIR}/.last-build-tag"
+
 # Logging
 LOG_FILE="${SCRIPT_DIR}/build-$(date +%Y%m%d-%H%M%S).log"
 STEP_START_TIME=""
@@ -132,6 +137,7 @@ validate_required_vars() {
         "GRAPHFRAMES_VERSION"
         "GRAPHFRAMES_SPARK_COMPAT"
         "GRAPHFRAMES_SCALA_VERSION"
+        "TRINO_JDBC_VERSION"
         "H2O_VERSION"
         "H2O_PYSPARKLING_VERSION"
         "H2O_PYSPARKLING_SPARK_COMPAT"
@@ -183,6 +189,7 @@ display_configuration() {
     print_info "hadoop-aws"            "${HADOOP_AWS_VERSION}"
     print_info "aws-java-sdk-bundle"   "${AWS_SDK_BUNDLE_VERSION}"
     print_info "GraphFrames"           "${GRAPHFRAMES_VERSION} (spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION})"
+    print_info "Trino JDBC"            "${TRINO_JDBC_VERSION}"
     print_info "h2o"                   "$H2O_VERSION"
     print_info "h2o-pysparkling"       "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"
     print_info "setuptools"            "$SETUPTOOLS_VERSION"
@@ -277,6 +284,7 @@ build_docker_image() {
         --build-arg GRAPHFRAMES_VERSION="${GRAPHFRAMES_VERSION}" \
         --build-arg GRAPHFRAMES_SPARK_COMPAT="${GRAPHFRAMES_SPARK_COMPAT}" \
         --build-arg GRAPHFRAMES_SCALA_VERSION="${GRAPHFRAMES_SCALA_VERSION}" \
+        --build-arg TRINO_JDBC_VERSION="${TRINO_JDBC_VERSION}" \
         --build-arg H2O_VERSION="${H2O_VERSION}" \
         --build-arg H2O_PYSPARKLING_VERSION="${H2O_PYSPARKLING_VERSION}" \
         --build-arg H2O_PYSPARKLING_SPARK_COMPAT="${H2O_PYSPARKLING_SPARK_COMPAT}" \
@@ -336,9 +344,136 @@ display_summary() {
 }
 
 # ============================================================================
+# Function: print_help
+# Description: Show CLI usage.
+# ============================================================================
+print_help() {
+    cat <<EOF
+Usage: $(basename "$0") [--dry-run | --promote] [--skip-smoke] [-h|--help]
+
+  (no flags)     Build, smoke-test, and push to Harbor (default).
+  --dry-run      Build and smoke-test locally only. Does NOT push.
+                 Saves the built tag to ${LAST_TAG_FILE} for --promote.
+  --promote      Push the last successfully dry-run image to Harbor.
+                 No rebuild. Reads tag from ${LAST_TAG_FILE}.
+  --skip-smoke   Skip the runtime smoke test (not recommended).
+  -h, --help     Show this help.
+
+Legacy:
+  LOCAL_BUILD_ONLY=true (env var) still works and skips the push step,
+  but does not run the smoke test or save a tag.
+EOF
+}
+
+# ============================================================================
+# Function: parse_args
+# Description: Parse CLI flags and set MODE / SKIP_SMOKE globals.
+# ============================================================================
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --dry-run)    MODE="dry-run"; shift ;;
+            --promote)    MODE="promote"; shift ;;
+            --skip-smoke) SKIP_SMOKE="true"; shift ;;
+            -h|--help)    print_help; exit 0 ;;
+            *)            echo "Unknown argument: $1" >&2; print_help; exit 2 ;;
+        esac
+    done
+}
+
+# ============================================================================
+# Function: smoke_test
+# Description: Run a small container off the freshly built image to confirm
+# that the JVM starts, every JAR's marker class is loadable on the runtime
+# classpath, and the key Python clients import.
+# ============================================================================
+smoke_test() {
+    if [[ "$SKIP_SMOKE" == "true" ]]; then
+        log "⏭️  Smoke test skipped (--skip-smoke)"
+        return 0
+    fi
+
+    log_step "🧪" "RUNTIME SMOKE TEST"
+    log "Running container off ${CUSTOM_IMAGE} to verify JVM/JAR/Python..."
+
+    local smoke_script
+    smoke_script=$(cat <<'PYEOF'
+import sys
+print(f"Python: {sys.version.split()[0]}")
+from pyspark.sql import SparkSession
+spark = SparkSession.builder.master("local[1]").appName("smoke").getOrCreate()
+print(f"Spark: {spark.version}")
+jvm = spark._jvm
+checks = [
+    ("Iceberg",     "org.apache.iceberg.spark.SparkCatalog"),
+    ("Hadoop-AWS",  "org.apache.hadoop.fs.s3a.S3AFileSystem"),
+    ("AWS-SDK",     "com.amazonaws.services.s3.AmazonS3"),
+    ("GraphFrames", "org.graphframes.GraphFrame"),
+    ("Trino-JDBC",  "io.trino.jdbc.TrinoDriver"),
+]
+for name, cls in checks:
+    jvm.java.lang.Class.forName(cls)
+    print(f"  loadable: {name:<12} -> {cls}")
+spark.stop()
+import h2o
+print(f"  importable: h2o {h2o.__version__}")
+import trino
+print(f"  importable: trino-python-client {trino.__version__}")
+print("SMOKE OK")
+PYEOF
+)
+
+    if docker run --rm --entrypoint python "$CUSTOM_IMAGE" -c "$smoke_script" 2>&1 | tee -a "$LOG_FILE"; then
+        log_step_done "RUNTIME SMOKE TEST"
+    else
+        print_error "Smoke test failed — image NOT promoted to Harbor"
+    fi
+}
+
+# ============================================================================
+# Function: save_built_tag
+# Description: Persist the freshly built tag so --promote can find it later.
+# ============================================================================
+save_built_tag() {
+    echo "$CUSTOM_IMAGE" > "$LAST_TAG_FILE"
+    log "💾 Saved built tag → ${LAST_TAG_FILE}"
+}
+
+# ============================================================================
+# Function: promote_existing_tag
+# Description: Push the tag persisted by the last --dry-run, no rebuild.
+# ============================================================================
+promote_existing_tag() {
+    log_step "🚢" "PROMOTE LAST DRY-RUN TAG"
+
+    [[ -f "$LAST_TAG_FILE" ]] || \
+        print_error "No previous dry-run tag at ${LAST_TAG_FILE}. Run --dry-run first."
+
+    local image
+    image="$(cat "$LAST_TAG_FILE")"
+    [[ -n "$image" ]] || print_error "Empty tag file: ${LAST_TAG_FILE}"
+
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        print_error "Image ${image} not present locally. Re-run --dry-run first."
+    fi
+
+    log "Pushing: ${image}"
+    login_to_registry
+    if docker push "$image" 2>&1 | tee -a "$LOG_FILE"; then
+        log_step_done "PROMOTE LAST DRY-RUN TAG"
+        log "✅ ${image} promoted to Harbor"
+    else
+        print_error "Failed to promote ${image}"
+    fi
+}
+
+# ============================================================================
 # Function: main
 # ============================================================================
 main() {
+    # Parse flags first so --help / bad args exit before touching the log file.
+    parse_args "$@"
+
     # Initialise log file
     mkdir -p "$(dirname "$LOG_FILE")"
     echo "Build log started: $(date)" > "$LOG_FILE"
@@ -347,6 +482,12 @@ main() {
 
     load_environment
     validate_required_vars
+
+    if [[ "$MODE" == "promote" ]]; then
+        promote_existing_tag
+        return
+    fi
+
     set_configuration
     display_configuration
     validate_requirements_file
@@ -354,12 +495,18 @@ main() {
     login_to_registry
     pull_base_image
     build_docker_image
+    smoke_test
 
-    if [[ "${LOCAL_BUILD_ONLY:-false}" != "true" ]]; then
-        push_to_registry
-    else
+    if [[ "$MODE" == "dry-run" ]]; then
+        save_built_tag
+        echo "" | tee -a "$LOG_FILE"
+        log "✅ Dry-run complete. Image built and verified locally — NOT pushed."
+        log "   Promote to Harbor with: $(basename "$0") --promote"
+    elif [[ "${LOCAL_BUILD_ONLY:-false}" == "true" ]]; then
         echo "" | tee -a "$LOG_FILE"
         log "⚠️  LOCAL_BUILD_ONLY=true — skipping push to Harbor registry"
+    else
+        push_to_registry
     fi
 
     display_summary

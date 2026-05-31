@@ -11,3 +11,4 @@ examples/*
 utils/.env.local
 utils/pullAndPush/.env.local
 utils/*/*.log
+utils/*/.last-build-tag

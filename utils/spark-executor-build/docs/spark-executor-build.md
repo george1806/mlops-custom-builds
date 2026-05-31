@@ -1,13 +1,13 @@
 # Spark Executor Image — Build Pipeline
 
-Custom Apache Spark image used as the **executor** in our offline MLOps cluster. Version-locked to the custom Jupyter driver (`utils/jupyter-custom-build`) on every dimension that matters at runtime: Spark binary, PySpark pip package, JAR set (Iceberg, hadoop-aws, aws-java-sdk-bundle, GraphFrames), H2O / PySparkling, and the python data-stack (numpy / pandas / sklearn / mlflow / etc.).
+Custom Apache Spark image used as the **executor** in our offline MLOps cluster. Version-locked to the custom Jupyter driver (`utils/jupyter-custom-build`) on every dimension that matters at runtime: Spark binary, PySpark pip package, JAR set (Iceberg, hadoop-aws, aws-java-sdk-bundle, GraphFrames, Trino JDBC), H2O / PySparkling, and the python data-stack (numpy / pandas / sklearn / mlflow / etc.).
 
 ## What it produces
 
-| Output  | Tag                                                                                           |
-| ------- | --------------------------------------------------------------------------------------------- |
-| Image   | `vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/spark-executor:${SPARK_VERSION}-${BUILD_STAGE}` |
-| Example | `mlops/spark-executor:3.5.8-standard`                                                         |
+| Output  | Tag                                                                                                       |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| Image   | `${HARBOR_URL}/${HARBOR_PROJECT}/${SPARK_IMAGE_NAME}:${SPARK_VERSION}-${BUILD_STAGE}`                     |
+| Example | `vtzkwl-bigdata-harbor01.vodacomtz.corp/mlops/spark-executor-v1.1:3.5.8-standard`                         |
 
 Tag is **fixed** — no timestamp suffix. Each rebuild rotates the underlying digest under the same tag, so downstream `spark.kubernetes.container.image` configs never need updating.
 
@@ -15,8 +15,8 @@ Tag is **fixed** — no timestamp suffix. Each rebuild rotates the underlying di
 
 | File                            | Purpose                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------- |
-| `Dockerfile.spark-executor`     | Build recipe — adds 4 JARs + python stack on top of the apache/spark base. |
-| `build-spark-executor-image.sh` | Orchestrator — loads env, validates, pulls base, builds, pushes.           |
+| `Dockerfile.spark-executor`     | Build recipe — installs python3.11 + 5 JARs + python stack on top of the apache/spark base. |
+| `build-spark-executor-image.sh` | Orchestrator — loads env, validates, pulls base, builds, smoke-tests, pushes. |
 | `requirements.minimal.txt`      | Conservative core data stack.                                              |
 | `requirements.standard.txt`     | Default — adds gradient boosting + mlflow + graph ML.                      |
 | `requirements.full.txt`         | Full ML/DL stack — TensorFlow + PyTorch + Prophet + featuretools.          |
@@ -52,6 +52,7 @@ Read by **both** builds from `utils/.env.local`:
 | `ICEBERG_VERSION` / `ICEBERG_SPARK_COMPAT` / `ICEBERG_SCALA_VERSION`             | Iceberg JAR.                                                                                                                                                                     |
 | `HADOOP_AWS_VERSION` / `AWS_SDK_BUNDLE_VERSION`                                  | S3 connectivity JARs. Both must match Spark's bundled Hadoop.                                                                                                                    |
 | `GRAPHFRAMES_VERSION` / `GRAPHFRAMES_SPARK_COMPAT` / `GRAPHFRAMES_SCALA_VERSION` | GraphFrames JAR.                                                                                                                                                                 |
+| `TRINO_JDBC_VERSION`                                                             | Trino JDBC driver JAR. Pin to the Trino server version (driver and server should match). Driver class: `io.trino.jdbc.TrinoDriver`.                                              |
 | `H2O_VERSION` / `H2O_PYSPARKLING_VERSION` / `H2O_PYSPARKLING_SPARK_COMPAT`       | H2O + Sparkling Water pip pkgs.                                                                                                                                                  |
 | `SETUPTOOLS_VERSION`                                                             | Pinned setuptools needed by pysparkling + cx_Oracle.                                                                                                                             |
 | `TARGET_PLATFORM`                                                                | `linux/amd64` to match the Kubernetes cluster.                                                                                                                                   |
@@ -60,18 +61,18 @@ Read by **both** builds from `utils/.env.local`:
 
 | Variable                | Default                                                        |
 | ----------------------- | -------------------------------------------------------------- |
-| `SPARK_IMAGE_NAME`      | `spark-executor` — Harbor repo name.                           |
+| `SPARK_IMAGE_NAME`      | `spark-executor-v1.1` — Harbor repo name.                      |
 | `SPARK_DOCKERFILE_NAME` | `Dockerfile.spark-executor`                                    |
 | `SPARK_BASE_IMAGE_NAME` | `spark-base` — name of the mirrored apache/spark in Harbor.    |
 | `SPARK_BASE_IMAGE_TAG`  | `3.5.8-scala2.12-java17-python3-ubuntu` — fully-qualified tag. |
 
 ### Per-run overrides (env vars, not in `.env.local`)
 
-| Variable                              | Effect                                                          |
-| ------------------------------------- | --------------------------------------------------------------- |
-| `SPARK_CUSTOM_TAG`                    | Overrides the default `${SPARK_VERSION}-${BUILD_STAGE}` tag.    |
-| `LOCAL_BUILD_ONLY=true`               | Builds locally but skips the push to Harbor.                    |
-| `BUILD_STAGE=minimal\|standard\|full` | Per-run override; persists in `.env.local` if you set it there. |
+| Variable                              | Effect                                                                                |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `SPARK_CUSTOM_TAG`                    | Overrides the default `${SPARK_VERSION}-${BUILD_STAGE}` tag.                          |
+| `LOCAL_BUILD_ONLY=true`               | Skips the push; does **not** run the smoke test or save a tag. Prefer `--dry-run`.    |
+| `BUILD_STAGE=minimal\|standard\|full` | Per-run override; persists in `.env.local` if you set it there.                       |
 
 ## Execution
 
@@ -84,19 +85,46 @@ cp utils/pullAndPush/.env.local.template utils/pullAndPush/.env.local
 ./utils/pullAndPush/pull-public-and-push.sh
 ```
 
-### Routine rebuild
+### Routine rebuild (build + smoke-test + push)
 
 ```bash
 ./utils/spark-executor-build/build-spark-executor-image.sh
 ```
 
-That's it. The script handles env loading, validation, Harbor login, base-image pull, build, and push. Each run produces a build log at `utils/spark-executor-build/build-<timestamp>.log`.
+The script handles env loading, validation, Harbor login, base-image pull, build, runtime
+smoke test, and push. Each run produces a build log at `utils/spark-executor-build/build-<timestamp>.log`.
 
-### Local-only build (skip push)
+### Dry-run (build + smoke-test, **no push**)
+
+```bash
+./utils/spark-executor-build/build-spark-executor-image.sh --dry-run
+```
+
+Saves the built tag to `.last-build-tag` so you can promote it later without rebuilding.
+
+### Promote (push the last dry-run tag, no rebuild)
+
+```bash
+./utils/spark-executor-build/build-spark-executor-image.sh --promote
+```
+
+Reads `.last-build-tag`, re-logs in to Harbor, runs `docker push` against that exact tag.
+Errors out if `--dry-run` hasn't been run yet or the image is no longer local.
+
+### Other flags
+
+| Flag             | Effect                                                                                                |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `--skip-smoke`   | Skip the runtime smoke test. Use only if you've already validated the image another way.              |
+| `-h`, `--help`   | Usage.                                                                                                |
+
+### Legacy env var (still honoured)
 
 ```bash
 LOCAL_BUILD_ONLY=true ./utils/spark-executor-build/build-spark-executor-image.sh
 ```
+
+Skips the push but does **not** run the smoke test and does **not** save a tag. Prefer `--dry-run`.
 
 ### One-off custom tag
 
@@ -120,10 +148,10 @@ BUILD_STAGE=full ./utils/spark-executor-build/build-spark-executor-image.sh
 4. (Optional) Add an entry to `verify_packages.py` — under `CRITICAL` if the build should hard-fail when it's missing, else `OPTIONAL`.
 5. Rebuild executor (and Jupyter, to keep them in sync).
 
-### Bump a JAR version (Iceberg / hadoop-aws / aws-java-sdk-bundle / GraphFrames)
+### Bump a JAR version (Iceberg / hadoop-aws / aws-java-sdk-bundle / GraphFrames / Trino JDBC)
 
 1. Update the matching `*_VERSION` in `utils/.env.local`.
-2. Verify version compatibility — see the inline notes above each `--build-arg` in `utils/jupyter-custom-build/Dockerfile.jupyter`. The constraints are the same on both images.
+2. Verify version compatibility — see the inline notes above each `--build-arg` in `utils/jupyter-custom-build/Dockerfile.jupyter`. The constraints are the same on both images. For Trino JDBC, the driver version should match the Trino server release.
 3. Rebuild Jupyter and Spark together.
 
 ### Bump a system-linked python pkg (pyspark / h2o / h2o-pysparkling / setuptools)
@@ -144,32 +172,60 @@ These are NOT in `requirements.*.txt` — they're injected via `--build-arg` fro
 4. Update `SPARK_BASE_IMAGE_TAG` in `utils/.env.local`.
 5. Rebuild executor.
 
-### Switch the base entirely (e.g. align Python with Jupyter — option 2)
+### Python ABI alignment (already done)
 
-This is the escalation path if cloudpickle / pickle errors surface at runtime. Outline:
+The executor Dockerfile installs **python3.11 alongside** the base image's python3.10 via
+the `deadsnakes` PPA, then pins `PYSPARK_PYTHON=/usr/bin/python3.11` and
+`PYSPARK_DRIVER_PYTHON=/usr/bin/python3.11`. This matches the Jupyter driver's 3.11,
+eliminating the cloudpickle / pickle ABI drift risk.
 
-1. Mirror a base image that ships Python 3.11 (e.g. install python3.11 over apache/spark base, or move to a non-apache base and install Spark manually).
-2. Update `Dockerfile.spark-executor` to set `ENV PYSPARK_PYTHON=/usr/bin/python3.11` and re-pip against `python3.11`.
-3. Verify the air-gapped constraint — any APT repo or pip index used must be available on internal mirrors.
+Notes for future bumps:
 
-## Verification (runs in-build before push)
+- Do **not** repoint `/usr/bin/python3` — it breaks Ubuntu's apt / cloud-init helpers. Both pythons coexist.
+- The pip install in the Dockerfile uses `--ignore-installed` on the requirements lines (works around apt-managed packages without RECORD metadata) but **not** on `setuptools` (must downgrade cleanly to avoid mixed-version setuptools breaking the pyspark sdist build).
+- If you ever need to move off `python3.11`: update the deadsnakes install block, all four `pip` invocations, both `PYSPARK_*_PYTHON` env vars, and the smoke test's `--entrypoint python3.11`.
+- Air-gapped constraint: the deadsnakes PPA must be reachable from the build host (it is — build host has internet egress). Runtime cluster never touches it.
 
-| Check                                     | Effect                           |
-| ----------------------------------------- | -------------------------------- |
-| `verify_packages.py` CRITICAL imports     | Hard fail — image is not pushed. |
-| `verify_packages.py` OPTIONAL imports     | Soft warn — build continues.     |
-| JARs present in `$SPARK_HOME/jars/`       | Hard fail.                       |
-| JARs mirrored into pyspark's pip jars dir | Hard fail.                       |
-| `java -version`, `spark-submit --version` | Smoke check.                     |
+## Verification
+
+In-build (during `docker build`):
+
+| Check                                                | Effect                            |
+| ---------------------------------------------------- | --------------------------------- |
+| `verify_packages.py` CRITICAL imports                | Hard fail — image is not pushed.  |
+| `verify_packages.py` OPTIONAL imports                | Soft warn — build continues.      |
+| JARs present in `$SPARK_HOME/jars/` (5 patterns)     | Hard fail.                        |
+| JARs mirrored into pyspark's pip jars dir (5 patterns) | Hard fail.                      |
+| `java -version`, `spark-submit --version`            | Hard fail (same `&&` chain as the JAR checks). |
+
+Post-build (runs in a fresh container off the just-built image, gates the push):
+
+| Check                                                                      | Effect                                  |
+| -------------------------------------------------------------------------- | --------------------------------------- |
+| `SparkSession.builder.master("local[1]").getOrCreate()` boots a real JVM   | Hard fail — push gated off.             |
+| `jvm.java.lang.Class.forName(...)` for every JAR's marker class            | Hard fail — proves classpath loadability, not just file presence. |
+| `import h2o`                                                               | Hard fail.                              |
+
+JAR marker classes verified by the smoke test:
+
+| JAR                  | Class                                       |
+| -------------------- | ------------------------------------------- |
+| Iceberg              | `org.apache.iceberg.spark.SparkCatalog`     |
+| hadoop-aws           | `org.apache.hadoop.fs.s3a.S3AFileSystem`    |
+| aws-java-sdk-bundle  | `com.amazonaws.services.s3.AmazonS3`        |
+| GraphFrames          | `org.graphframes.GraphFrame`                |
+| Trino JDBC           | `io.trino.jdbc.TrinoDriver`                 |
+
+Typical smoke test wall-clock: ~60–75 s. Bypass with `--skip-smoke` (not recommended).
 
 ## Known limitations
 
-| Item                                            | Status                                                         | Action                                                                                                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Python ABI drift driver↔executor (3.11 vs 3.10) | Accepted — see memory `project_spark_executor_python_drift.md` | Watch for cloudpickle errors; escalate to base-image change if seen.                                                                              |
-| `BUILD_STAGE=full` not yet tested               | Untested                                                       | First `full` run will likely surface fictional version pins copied from jupyter (e.g. `torch==2.11.0`). Adjust pins to latest real PyPI versions. |
-| Runtime cluster is air-gapped                   | Constraint                                                     | All container images / wheels / JARs must be mirrored to internal Harbor & PyPI before runtime use.                                               |
-| Build-host needs internet                       | Required                                                       | Maven Central + PyPI + Docker Hub during build.                                                                                                   |
+| Item                                            | Status                                                                                          | Action                                                                                                                                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python ABI alignment driver ↔ executor          | **Resolved** — executor installs python3.11 via deadsnakes; `PYSPARK_PYTHON=/usr/bin/python3.11`. | No action. If you ever drop the deadsnakes step, the cloudpickle drift risk returns.                                                              |
+| `BUILD_STAGE=full` not yet tested               | Untested                                                                                        | First `full` run will likely surface fictional version pins copied from jupyter (e.g. `torch==2.11.0`). Adjust pins to latest real PyPI versions. |
+| Runtime cluster is air-gapped                   | Constraint                                                                                      | All container images / wheels / JARs must be mirrored to internal Harbor & PyPI before runtime use.                                               |
+| Build-host needs internet                       | Required                                                                                        | Maven Central + PyPI + Docker Hub + deadsnakes PPA during build.                                                                                  |
 
 ## Troubleshooting
 
@@ -197,7 +253,25 @@ SystemError: code object passed to ... has invalid opcode
 pickle.UnpicklingError: ...
 ```
 
-Most likely the Python ABI drift biting (driver 3.11 → executor 3.10). Document the failing UDF / job, then escalate to the option-2 plan in `project_spark_executor_python_drift.md`.
+These previously indicated the driver-3.11 ↔ executor-3.10 ABI drift. That's resolved — both
+sides now run python3.11. If you see these again, first confirm `PYSPARK_PYTHON` on the
+executor still resolves to `/usr/bin/python3.11`:
+
+```bash
+docker run --rm "$(cat utils/spark-executor-build/.last-build-tag)" \
+    bash -c 'echo $PYSPARK_PYTHON && python3.11 --version'
+```
+
+If that's intact, look elsewhere (e.g. mismatched cloudpickle versions, a UDF using cpython internals).
+
+### Smoke test fails with `Class.forName` for a JAR
+
+The JAR exists on disk (in-build system check passed) but the JVM can't load the class. Usually:
+
+- Wrong artifact downloaded (HTML error page from Maven Central — rare, `wget --tries=3` normally catches it).
+- Version mismatch (e.g. Trino JDBC built against a newer Java than `JAVA_VERSION` in the base).
+
+Inspect the in-build wget line for that JAR in the build log; re-run with `--dry-run` to reproduce.
 
 ### Build host runs out of disk
 
