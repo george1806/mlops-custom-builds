@@ -10,5 +10,9 @@ examples/*
 .claude/utils/.env.local
 utils/.env.local
 utils/pullAndPush/.env.local
+utils/.env.airflow
+utils/.env.airflow-v0
 utils/*/*.log
 utils/*/.last-build-tag
+__pycache__/
+*.pyc

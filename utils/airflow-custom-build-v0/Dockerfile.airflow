@@ -1,0 +1,222 @@
+# Custom Airflow image (v0, synced to Jupyter) — Keycloak OAuth + the Spark/data-science driver stack.
+# Base: vetted mlops/airflow:3.0.2 (Python 3.12). Airflow core + OAuth (Authlib) run on py3.12;
+# the Spark/DS stack installs into an isolated python3.11 venv (/opt/mlops-venv) because pyspark
+# 3.5.x needs Python <=3.11. python3.11 is apt-installed from Debian bookworm (not deadsnakes).
+# This variant SYNCS to Jupyter — requirements.*.txt are byte-identical to jupyter-custom-build's
+# exact pins (see docs/incompatibilities.md). BASE_IMAGE is always supplied via --build-arg.
+# hadolint ignore=DL3006
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+# Switch to root for package installation
+USER root
+
+# System dependencies for data science, ML, and Oracle support.
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    git \
+    libpq-dev \
+    libssl-dev \
+    vim \
+    wget \
+    unzip \
+    libaio-dev \
+    && rm -rf /var/lib/apt/lists/* && \
+    (test -e /lib/x86_64-linux-gnu/libaio.so.1 || \
+     ln -s /lib/x86_64-linux-gnu/libaio.so.1t64 /lib/x86_64-linux-gnu/libaio.so.1) && \
+    ldconfig
+
+# Build the isolated Python 3.11 venv for the Spark/data-science stack.
+# python3.11 + venv/dev come from Debian bookworm's repos (NOT deadsnakes).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 \
+    python3.11-venv \
+    python3.11-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3.11 -m venv /opt/mlops-venv \
+    && /opt/mlops-venv/bin/pip install --no-cache-dir --upgrade pip wheel
+
+# Java JDK for h2o and Spark. Spark 3.5.x supports Java 8/11/17 — 17 is the LTS recommendation.
+ARG JAVA_VERSION
+RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries \
+    && echo 'Acquire::http::Timeout "300";' >> /etc/apt/apt.conf.d/80retries \
+    && echo 'Acquire::https::Timeout "300";' >> /etc/apt/apt.conf.d/80retries \
+    && apt-get update && apt-get install -y \
+    openjdk-${JAVA_VERSION}-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-${JAVA_VERSION}-openjdk-amd64
+ENV PATH=$JAVA_HOME/bin:$PATH
+
+# Apache Spark. Versions injected via --build-arg; Spark 3.5.x ships as the hadoop3 bundle.
+ARG SPARK_VERSION
+ARG HADOOP_VERSION
+ENV SPARK_HOME=/opt/spark
+ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
+# Spark uses the 3.11 venv so drivers/executors launched from Airflow match the cluster.
+ENV PYSPARK_PYTHON=/opt/mlops-venv/bin/python
+ENV PYSPARK_DRIVER_PYTHON=/opt/mlops-venv/bin/python
+
+RUN mkdir -p /opt/spark && \
+    cd /opt && \
+    wget --timeout=60 --tries=3 \
+    https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz && \
+    tar -xzf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz && \
+    mv spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}/* /opt/spark/ && \
+    rm -rf spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION}.tgz spark-${SPARK_VERSION}-bin-hadoop${HADOOP_VERSION} && \
+    echo "Apache Spark ${SPARK_VERSION} installed successfully"
+
+# Iceberg — Spark 3.5.x uses Scala 2.12.
+ARG ICEBERG_VERSION
+ARG ICEBERG_SPARK_COMPAT
+ARG ICEBERG_SCALA_VERSION
+RUN ICEBERG_JAR="iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}-${ICEBERG_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION}/${ICEBERG_VERSION}/${ICEBERG_JAR}" \
+    -O "${SPARK_HOME}/jars/${ICEBERG_JAR}" && \
+    echo "Apache Iceberg ${ICEBERG_VERSION} JAR installed"
+
+# Hadoop AWS + AWS SDK Bundle — S3 connectivity for Spark.
+ARG HADOOP_AWS_VERSION
+ARG AWS_SDK_BUNDLE_VERSION
+RUN wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/${HADOOP_AWS_VERSION}/hadoop-aws-${HADOOP_AWS_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/hadoop-aws-${HADOOP_AWS_VERSION}.jar" && \
+    wget --timeout=120 --tries=3 \
+    "https://repo1.maven.org/maven2/com/amazonaws/aws-java-sdk-bundle/${AWS_SDK_BUNDLE_VERSION}/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/aws-java-sdk-bundle-${AWS_SDK_BUNDLE_VERSION}.jar" && \
+    echo "hadoop-aws ${HADOOP_AWS_VERSION} + aws-java-sdk-bundle ${AWS_SDK_BUNDLE_VERSION} installed"
+
+# Trino JDBC — Spark↔Trino JDBC connectivity (driver class: io.trino.jdbc.TrinoDriver).
+ARG TRINO_JDBC_VERSION
+RUN wget --timeout=60 --tries=3 \
+    "https://repo1.maven.org/maven2/io/trino/trino-jdbc/${TRINO_JDBC_VERSION}/trino-jdbc-${TRINO_JDBC_VERSION}.jar" \
+    -O "${SPARK_HOME}/jars/trino-jdbc-${TRINO_JDBC_VERSION}.jar" && \
+    echo "Trino JDBC ${TRINO_JDBC_VERSION} JAR installed"
+
+# GraphFrames — graph processing on Spark (spark-packages.org).
+ARG GRAPHFRAMES_VERSION
+ARG GRAPHFRAMES_SPARK_COMPAT
+ARG GRAPHFRAMES_SCALA_VERSION
+RUN GRAPHFRAMES_JAR="graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 \
+    "https://repos.spark-packages.org/graphframes/graphframes/${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}/${GRAPHFRAMES_JAR}" \
+    -O "${SPARK_HOME}/jars/${GRAPHFRAMES_JAR}" && \
+    echo "GraphFrames ${GRAPHFRAMES_VERSION} JAR installed"
+
+# Oracle Instant Client + SQL*Plus for cx_Oracle and oracledb.
+ARG ORACLE_CLIENT_VERSION
+ENV ORACLE_HOME=/opt/oracle
+# hadolint ignore=SC2050
+ENV LD_LIBRARY_PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$ORACLE_HOME/lib:$LD_LIBRARY_PATH
+ENV PATH=$ORACLE_HOME/instantclient_${ORACLE_CLIENT_VERSION}:$PATH
+
+RUN ORACLE_VERSION_DOT="$(echo "${ORACLE_CLIENT_VERSION}" | tr '_' '.').0.0.0" && \
+    ORACLE_VERSION_PATH="$(echo "${ORACLE_CLIENT_VERSION}" | tr -d '_')000" && \
+    ORACLE_BASIC_ZIP="instantclient-basic-linux.x64-${ORACLE_VERSION_DOT}dbru.zip" && \
+    ORACLE_SQLPLUS_ZIP="instantclient-sqlplus-linux.x64-${ORACLE_VERSION_DOT}dbru.zip" && \
+    ORACLE_BASE_URL="https://download.oracle.com/otn_software/linux/instantclient/${ORACLE_VERSION_PATH}" && \
+    mkdir -p /opt/oracle && cd /opt/oracle && \
+    (wget --timeout=30 --tries=3 "${ORACLE_BASE_URL}/${ORACLE_BASIC_ZIP}" || \
+    { echo "ERROR: Failed to download Oracle Instant Client (required for cx_Oracle/oracledb)."; exit 1; }) && \
+    (wget --timeout=30 --tries=3 "${ORACLE_BASE_URL}/${ORACLE_SQLPLUS_ZIP}" || \
+    echo "WARNING: SQL*Plus download failed (optional) — continuing.") && \
+    unzip "${ORACLE_BASIC_ZIP}" && rm "${ORACLE_BASIC_ZIP}" && \
+    if [ -f "${ORACLE_SQLPLUS_ZIP}" ]; then unzip -o "${ORACLE_SQLPLUS_ZIP}" && rm "${ORACLE_SQLPLUS_ZIP}"; fi && \
+    mkdir -p /opt/oracle/lib && \
+    ORACLE_ICDIR="/opt/oracle/instantclient_${ORACLE_CLIENT_VERSION}" && \
+    ln -s "${ORACLE_ICDIR}/libclntsh.so" /opt/oracle/lib/libclntsh.so && \
+    ln -s "${ORACLE_ICDIR}"/libclntsh.so.* /opt/oracle/lib/ 2>/dev/null || true && \
+    echo "${ORACLE_ICDIR}" > /etc/ld.so.conf.d/oracle-instantclient.conf && ldconfig && \
+    echo "Oracle Instant Client installed" && \
+    ldconfig -p | grep libaio || echo "WARNING: libaio not found in ldconfig"
+
+# Runtime init script (h2o cache + Oracle/Spark env) for optional manual sourcing. The Airflow
+# ENTRYPOINT/CMD are intentionally inherited — the ENV directives above carry the config already.
+RUN printf '%s\n' '#!/bin/bash' \
+    'rm -rf /home/airflow/.h2o 2>/dev/null || true' \
+    'rm -rf /tmp/h2o-* 2>/dev/null || true' \
+    "export LD_LIBRARY_PATH=/opt/oracle/instantclient_${ORACLE_CLIENT_VERSION}:/opt/oracle/lib:\$LD_LIBRARY_PATH" \
+    'export ORACLE_HOME=/opt/oracle' \
+    'export SPARK_HOME=/opt/spark' \
+    'export PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH' \
+    'export PYSPARK_PYTHON=/opt/mlops-venv/bin/python' \
+    'export PYSPARK_DRIVER_PYTHON=/opt/mlops-venv/bin/python' \
+    > /usr/local/bin/init-runtime.sh && chmod +x /usr/local/bin/init-runtime.sh
+
+# Spark + data-science stack into the python3.11 venv (Jupyter exact pins; version-linked via --build-args).
+ARG REQUIREMENTS_FILE
+COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
+
+ARG PYSPARK_VERSION
+ARG H2O_VERSION
+ARG H2O_PYSPARKLING_VERSION
+ARG H2O_PYSPARKLING_SPARK_COMPAT
+ARG SETUPTOOLS_VERSION
+
+RUN /opt/mlops-venv/bin/pip install --quiet --no-cache-dir "setuptools==${SETUPTOOLS_VERSION}" && \
+    /opt/mlops-venv/bin/pip install --no-build-isolation --no-cache-dir --retries 10 --timeout 300 -r /tmp/requirements.txt && \
+    /opt/mlops-venv/bin/pip install --no-build-isolation --no-cache-dir --retries 10 --timeout 300 \
+    "pyspark==${PYSPARK_VERSION}" \
+    "h2o==${H2O_VERSION}" \
+    "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}" && \
+    /opt/mlops-venv/bin/pip install --no-cache-dir --retries 10 --timeout 300 \
+    black isort jupyterlab-git jupyterlab-lsp jupyterlab_code_formatter python-lsp-server[all] && \
+    { rm -rf /home/airflow/.h2o 2>/dev/null; true; }
+
+# Mirror the five JARs into the venv's pyspark pip jars dir (separate from $SPARK_HOME/jars; both
+# are needed — pip-based in-process SparkSession vs spark-submit).
+RUN PYSPARK_JARS=$(/opt/mlops-venv/bin/python -c "import pyspark, os; print(os.path.join(os.path.dirname(pyspark.__file__), 'jars'))") && \
+    cp ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/hadoop-aws-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/graphframes-*.jar "${PYSPARK_JARS}/" && \
+    cp ${SPARK_HOME}/jars/trino-jdbc-*.jar "${PYSPARK_JARS}/" && \
+    echo "JARs mirrored into venv pyspark jars: ${PYSPARK_JARS}"
+
+# Switch to the airflow user for Airflow-side installs.
+USER airflow
+
+# Keycloak OAuth — Authlib on Airflow's base py3.12 (FAB's AUTH_OAUTH backend; webserver_config.py runs here).
+RUN pip install --no-cache-dir --retries 10 authlib
+
+WORKDIR /opt/airflow
+COPY --chown=airflow:root webserver_config.py /opt/airflow/webserver_config.py
+
+# Verification (before push): Spark/DS stack on the venv, OAuth on Airflow's python, venv pip check.
+COPY verify_packages.py /tmp/verify_packages.py
+RUN /opt/mlops-venv/bin/python /tmp/verify_packages.py
+
+# Dependency-consistency gate (telco) — the isolated venv must be conflict-free.
+RUN echo "--- pip check (venv dependency gate) ---" && \
+    /opt/mlops-venv/bin/pip check && echo "✅ venv pip check: no broken requirements"
+
+# System-level verification (hard fail) — JARs on disk + loadable into venv pyspark + OAuth on base.
+RUN echo "--- System components ---" && \
+    java -version && \
+    $SPARK_HOME/bin/spark-submit --version 2>&1 | head -2 && \
+    ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar && echo "✅ Iceberg JAR present" && \
+    ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
+    ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
+    ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
+    ls ${SPARK_HOME}/jars/trino-jdbc-*.jar && echo "✅ Trino JDBC JAR present" && \
+    /opt/mlops-venv/bin/python -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar'),('Trino-JDBC','trino-jdbc-*.jar')]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && echo "✅ JARs loadable in venv pyspark" && \
+    python -c "import authlib, oauthlib; from flask_appbuilder.security.manager import AUTH_OAUTH; print(f'✅ OAuth ready on Airflow py3.12 (Authlib {authlib.__version__}, oauthlib {oauthlib.__version__})')" && \
+    (sqlplus -V 2>/dev/null && echo "✅ SQL*Plus: Available" || echo "⚠️  SQL*Plus: Not installed (optional)") && \
+    echo "✅ All system components verified — safe to push to Harbor"
+
+LABEL maintainer="MLOps Team"
+LABEL description="Custom Airflow (base py3.12) with Keycloak OAuth + the full MLOps driver stack in a py3.11 venv (h2o, Oracle, Trino, Spark, Iceberg). v0: versions SYNCED to Jupyter (exact pins)."
+LABEL oauth-enabled="true"
+LABEL python.airflow="3.12"
+LABEL python.spark.venv="/opt/mlops-venv (python3.11)"
+LABEL java.version="OpenJDK ${JAVA_VERSION} JDK"
+LABEL spark.version="${SPARK_VERSION}"
+LABEL pyspark.version="${PYSPARK_VERSION}"
+LABEL h2o.version="${H2O_VERSION}"
+LABEL trino.jdbc.version="${TRINO_JDBC_VERSION}"
+LABEL includes="OAuth,h2o,cx_Oracle,oracledb,trino,pyspark,pysparkling,Java-JDK-17,Oracle-Instant-Client,Apache-Spark,Apache-Iceberg,hadoop-aws,aws-java-sdk-bundle,GraphFrames,Trino-JDBC"
+
+# Run as the airflow user. The Airflow base ENTRYPOINT/CMD are intentionally inherited.
+USER airflow

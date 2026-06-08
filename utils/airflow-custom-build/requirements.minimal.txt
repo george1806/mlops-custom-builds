@@ -1,0 +1,52 @@
+# Minimal Airflow (python3.11) - Core Data Science Stack
+# Same package SET as utils/jupyter-custom-build/requirements.minimal.txt, but intentionally
+# UNPINNED. Versions are NOT synced to jupyter — pip resolves whatever is compatible with
+# Airflow 3.0.2's already-installed environment (so pandas stays 2.1.x, sqlalchemy 1.4.x, etc.
+# instead of fighting Airflow core/providers). See docs/dependency-divergences.md.
+
+# Core Data Science Libraries
+numpy
+pandas
+scikit-learn
+
+# Visualization
+matplotlib
+seaborn
+
+# Data Processing
+openpyxl
+xlrd
+
+# Database Connectors
+psycopg2-binary
+sqlalchemy
+oracledb
+# cx-Oracle is deprecated by Oracle; kept for backward compatibility
+cx-Oracle
+trino
+
+# API & Web
+requests
+httpx
+
+# Object Storage
+minio
+
+# Utilities
+python-dotenv
+pyyaml
+tqdm
+joblib
+click
+
+# Notebook Enhancements
+ipywidgets
+papermill
+jupyterlab-git
+
+# Testing & Quality
+pytest
+pytest-cov
+
+# pyspark, h2o, and h2o-pysparkling are installed via --build-arg in the Dockerfile
+# (versions from utils/.env.local). Do NOT add them here.

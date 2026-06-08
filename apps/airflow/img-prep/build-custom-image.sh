@@ -45,7 +45,7 @@ GIT_DIRTY=$(git diff --quiet 2>/dev/null || echo "-dirty")
 BASE_IMAGE="${HARBOR_URL}/${HARBOR_PROJECT}/airflow:${AIRFLOW_TAG}"
 CUSTOM_IMAGE="${HARBOR_URL}/${HARBOR_PROJECT}/airflow:${AIRFLOW_TAG}-oauth-v2"
 BUILD_DATE=$(date +%Y%m%d-%H%M%S)
-VERSION_TAG="${AIRFLOW_TAG}-oauth-v2-${GIT_COMMIT}${GIT_DIRTY}"
+VERSION_TAG="${AIRFLOW_TAG}-oauth-v1.1-${GIT_COMMIT}${GIT_DIRTY}"
 
 echo "📋 Build configuration:"
 echo "  Base image: $BASE_IMAGE"

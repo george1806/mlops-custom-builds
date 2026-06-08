@@ -1,0 +1,95 @@
+# Full Airflow (python3.11) - Complete ML/DL Stack
+# Same package SET as utils/jupyter-custom-build/requirements.full.txt, but intentionally
+# UNPINNED. Versions are NOT synced to jupyter — pip resolves whatever is compatible with
+# Airflow 3.0.2's already-installed environment. See docs/dependency-divergences.md.
+# WARNING: Large downloads (TensorFlow, PyTorch, XGBoost).
+# NOTE: on a shared Airflow interpreter the heavy DL libs (tensorflow/torch/great-expectations)
+# pull deep transitive trees; if pip cannot find a set compatible with Airflow's providers,
+# prefer the `standard` stage for the orchestrator role. See docs/dependency-divergences.md.
+
+# Core Data Science Libraries
+numpy
+pandas
+scipy
+scikit-learn
+
+# Visualization
+matplotlib
+seaborn
+plotly
+bokeh
+
+# Machine Learning & Deep Learning
+tensorflow
+torch
+torchvision
+xgboost
+lightgbm
+catboost
+
+# MLOps & Experiment Tracking
+mlflow
+wandb
+dvc
+great-expectations
+
+# Data Processing
+polars
+pyarrow
+openpyxl
+xlrd
+
+# Database Connectors
+psycopg2-binary
+pymongo
+sqlalchemy
+redis
+oracledb
+# cx-Oracle is deprecated by Oracle; kept for backward compatibility
+cx-Oracle
+trino
+
+# API & Web
+requests
+httpx
+fastapi
+uvicorn
+
+# Object Storage
+minio
+
+# Utilities
+python-dotenv
+pyyaml
+tqdm
+joblib
+click
+
+# Notebook Enhancements
+ipywidgets
+jupyter-dash
+papermill
+jupyterlab-git
+
+# Testing & Quality
+pytest
+pytest-cov
+hypothesis
+
+# Kubernetes Integration
+kubernetes
+
+# Feature Engineering
+featuretools
+tsfresh
+
+# Time Series
+statsmodels
+prophet
+
+# Graph Machine Learning
+networkx
+graphframes-py
+
+# pyspark, h2o, and h2o-pysparkling are installed via --build-arg in the Dockerfile
+# (versions from utils/.env.local). Do NOT add them here.
