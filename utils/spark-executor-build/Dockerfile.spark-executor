@@ -98,6 +98,13 @@ RUN PYSPARK_JARS=$(python3.11 -c "import pyspark, os; print(os.path.join(os.path
 COPY verify_packages.py /tmp/verify_packages.py
 RUN python3.11 /tmp/verify_packages.py
 
+# Spark scratch dir — world-writable, owned by the spark user (UID 185).
+RUN mkdir -p /tmp/spark-local && \
+    chmod 777 /tmp/spark-local && \
+    chown spark:spark /tmp/spark-local
+
+ENV SPARK_LOCAL_DIRS=/tmp/spark-local
+
 ARG SPARK_VERSION
 RUN echo "--- System components ---" && \
     java -version && \
@@ -108,6 +115,8 @@ RUN echo "--- System components ---" && \
     ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
     ls ${SPARK_HOME}/jars/trino-jdbc-*.jar && echo "✅ Trino JDBC JAR present" && \
     python3.11 -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar'),('Trino-JDBC','trino-jdbc-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
+    test -d "$SPARK_LOCAL_DIRS" && echo "✅ SPARK_LOCAL_DIRS ($SPARK_LOCAL_DIRS) present" && \
+    test "$(stat -c '%U:%a' "$SPARK_LOCAL_DIRS")" = "spark:777" && echo "✅ spark-local owned by spark, mode 777" && \
     echo "" && echo "✅ All system components verified — safe to push to Harbor"
 
 USER 185
