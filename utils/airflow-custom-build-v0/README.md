@@ -69,3 +69,40 @@ cp utils/.env.airflow-v0.template utils/.env.airflow-v0   # first-time setup
 Flags (`--dry-run` / `--promote` / `--skip-smoke`) behave exactly as in `utils/airflow-custom-build`.
 Because the stack is isolated in the venv, Jupyter's exact pins (which are internally consistent —
 they're what the Jupyter image ships) install cleanly and the venv `pip check` gate passes.
+
+## Using the data-science / Spark stack from DAGs
+
+The DS stack (pandas, h2o, pyspark, oracledb, …) lives in the **py3.11 venv**, **not** in Airflow's
+own py3.12 — by design, because Jupyter's pins (`sqlalchemy 2.0`, `pandas 2.2`) would break Airflow
+core (see `docs/incompatibilities.md`). So a plain `PythonOperator` task **cannot** `import pandas`;
+it runs in Airflow's interpreter, which deliberately doesn't carry the stack.
+
+Reach the venv explicitly instead. The image exposes it three ways:
+
+| Handle | Use |
+| --- | --- |
+| `$MLOPS_PYTHON` (`/opt/mlops-venv/bin/python`) | env var for operators / templates |
+| `mlops-python` | shell shim on `PATH` for `BashOperator` |
+| `$MLOPS_VENV` (`/opt/mlops-venv`) | the venv root |
+
+```python
+import os
+from airflow.decorators import task
+
+# Runs the callable in the py3.11 venv — pandas/h2o/pyspark are all importable here.
+@task.external_python(python=os.environ["MLOPS_PYTHON"])
+def featurize():
+    import pandas as pd
+    ...
+```
+
+Equivalent classic forms: `ExternalPythonOperator(python=os.environ["MLOPS_PYTHON"], ...)`, or a
+`BashOperator` calling `mlops-python your_script.py`. The Spark **driver** already uses this venv
+(`PYSPARK_PYTHON`), so a `spark-submit` from a DAG matches the 3.11 Spark executor for cloudpickle.
+
+## Docs
+
+- `docs/data-scientist-guide.md` — how DAGs use the DS stack (`@ds_task`), with examples.
+- `docs/packaged-versions.md` — packaged libraries + pinned versions (last build reference).
+- `docs/incompatibilities.md` — Jupyter↔Airflow version conflict table (why the venv exists).
+- `docs/gaps.md` — review gaps and their resolution status.

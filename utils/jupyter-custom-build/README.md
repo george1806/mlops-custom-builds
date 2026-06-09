@@ -1,5 +1,7 @@
 # Custom Jupyter Image Builder — MLOps Driver
 
+> Docs: `docs/packaged-versions.md` (packaged libs + versions) · `docs/data-scientist-guide.md` (notebook usage).
+
 Builds the custom Jupyter image that runs as the **Spark driver** in our offline MLOps cluster.
 Version-locked to the Spark executor image (`utils/spark-executor-build/`) via the shared
 `utils/.env.local` — driver and executor cannot drift on Spark, the JAR set, H2O, or any

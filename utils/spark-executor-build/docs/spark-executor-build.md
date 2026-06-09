@@ -1,5 +1,7 @@
 # Spark Executor Image — Build Pipeline
 
+> See also `packaged-versions.md` for the packaged libraries + pinned versions (last build reference).
+
 Custom Apache Spark image used as the **executor** in our offline MLOps cluster. Version-locked to the custom Jupyter driver (`utils/jupyter-custom-build`) on every dimension that matters at runtime: Spark binary, PySpark pip package, JAR set (Iceberg, hadoop-aws, aws-java-sdk-bundle, GraphFrames, Trino JDBC), H2O / PySparkling, and the python data-stack (numpy / pandas / sklearn / mlflow / etc.).
 
 ## What it produces
