@@ -238,6 +238,8 @@ build_docker_image() {
     if docker build \
         --progress=plain \
         --platform "${TARGET_PLATFORM:-linux/amd64}" \
+        --provenance=false \
+        --sbom=false \
         -f "${AIRFLOW_DOCKERFILE_NAME}" \
         --tag "$CUSTOM_IMAGE" \
         --build-arg BASE_IMAGE="$BASE_IMAGE" \
@@ -260,6 +262,7 @@ build_docker_image() {
         --build-arg H2O_PYSPARKLING_SPARK_COMPAT="${H2O_PYSPARKLING_SPARK_COMPAT}" \
         --build-arg SETUPTOOLS_VERSION="${SETUPTOOLS_VERSION}" \
         --build-arg ORACLE_CLIENT_VERSION="${ORACLE_CLIENT_VERSION}" \
+        --build-arg AIRFLOW_BASE_TAG="${AIRFLOW_BASE_TAG}" \
         --label "build-date=${BUILD_DATE}" \
         --label "base-image=${BASE_IMAGE}" \
         --label "build-stage=${BUILD_STAGE}" \
@@ -389,7 +392,7 @@ PYEOF
 
     log "Verifying Keycloak OAuth client libs on Airflow's py3.12..."
     if docker run --rm --entrypoint python "$CUSTOM_IMAGE" \
-        -c "import sys; print(f'Python (airflow): {sys.version.split()[0]}'); import authlib, oauthlib; from flask_appbuilder.security.manager import AUTH_OAUTH; print(f'OAUTH OK (Authlib {authlib.__version__}, oauthlib {oauthlib.__version__})')" \
+        -c "import sys; print(f'Python (airflow): {sys.version.split()[0]}'); import authlib; from flask_appbuilder.security.manager import AUTH_OAUTH; from airflow.providers.fab.auth_manager.fab_auth_manager import FabAuthManager; print(f'OAUTH OK (FAB auth manager + Authlib {authlib.__version__})')" \
         2>&1 | tee -a "$LOG_FILE"; then
         log_step_done "RUNTIME SMOKE TEST"
     else

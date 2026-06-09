@@ -35,7 +35,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3.11-dev \
     && rm -rf /var/lib/apt/lists/* \
     && python3.11 -m venv /opt/mlops-venv \
-    && /opt/mlops-venv/bin/pip install --no-cache-dir --upgrade pip wheel
+    && /opt/mlops-venv/bin/pip install --no-cache-dir --upgrade pip wheel \
+    && ln -sf /opt/mlops-venv/bin/python /usr/local/bin/mlops-python
 
 # Java JDK for h2o and Spark. Spark 3.5.x supports Java 8/11/17 — 17 is the LTS recommendation.
 ARG JAVA_VERSION
@@ -57,6 +58,11 @@ ENV PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH
 # Spark uses the 3.11 venv so drivers/executors launched from Airflow match the cluster.
 ENV PYSPARK_PYTHON=/opt/mlops-venv/bin/python
 ENV PYSPARK_DRIVER_PYTHON=/opt/mlops-venv/bin/python
+# The py3.11 venv is the default interpreter for DAG data-science/Spark code — reach it via
+# @task.external_python / ExternalPythonOperator(python=$MLOPS_PYTHON) or the `mlops-python` shim.
+# Airflow core keeps its own py3.12 (sys.executable), so the venv can never perturb the scheduler.
+ENV MLOPS_VENV=/opt/mlops-venv
+ENV MLOPS_PYTHON=/opt/mlops-venv/bin/python
 
 RUN mkdir -p /opt/spark && \
     cd /opt && \
@@ -132,19 +138,6 @@ RUN ORACLE_VERSION_DOT="$(echo "${ORACLE_CLIENT_VERSION}" | tr '_' '.').0.0.0" &
     echo "Oracle Instant Client installed" && \
     ldconfig -p | grep libaio || echo "WARNING: libaio not found in ldconfig"
 
-# Runtime init script (h2o cache + Oracle/Spark env) for optional manual sourcing. The Airflow
-# ENTRYPOINT/CMD are intentionally inherited — the ENV directives above carry the config already.
-RUN printf '%s\n' '#!/bin/bash' \
-    'rm -rf /home/airflow/.h2o 2>/dev/null || true' \
-    'rm -rf /tmp/h2o-* 2>/dev/null || true' \
-    "export LD_LIBRARY_PATH=/opt/oracle/instantclient_${ORACLE_CLIENT_VERSION}:/opt/oracle/lib:\$LD_LIBRARY_PATH" \
-    'export ORACLE_HOME=/opt/oracle' \
-    'export SPARK_HOME=/opt/spark' \
-    'export PATH=$SPARK_HOME/bin:$SPARK_HOME/sbin:$PATH' \
-    'export PYSPARK_PYTHON=/opt/mlops-venv/bin/python' \
-    'export PYSPARK_DRIVER_PYTHON=/opt/mlops-venv/bin/python' \
-    > /usr/local/bin/init-runtime.sh && chmod +x /usr/local/bin/init-runtime.sh
-
 # Spark + data-science stack into the python3.11 venv (Jupyter exact pins; version-linked via --build-args).
 ARG REQUIREMENTS_FILE
 COPY ${REQUIREMENTS_FILE} /tmp/requirements.txt
@@ -178,8 +171,13 @@ RUN PYSPARK_JARS=$(/opt/mlops-venv/bin/python -c "import pyspark, os; print(os.p
 # Switch to the airflow user for Airflow-side installs.
 USER airflow
 
-# Keycloak OAuth — Authlib on Airflow's base py3.12 (FAB's AUTH_OAUTH backend; webserver_config.py runs here).
-RUN pip install --no-cache-dir --retries 10 authlib
+# Keycloak OAuth on Airflow's base py3.12 — the FAB auth manager + Authlib (the AUTH_OAUTH backend
+# that loads webserver_config.py). Installed against Airflow's official constraints so the provider
+# and Authlib land at the versions Airflow 3.0.2 was tested with, without perturbing Airflow core.
+ARG AIRFLOW_BASE_TAG
+RUN pip install --no-cache-dir --retries 10 \
+    "apache-airflow-providers-fab" "authlib" \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_BASE_TAG}/constraints-3.12.txt"
 
 WORKDIR /opt/airflow
 COPY --chown=airflow:root webserver_config.py /opt/airflow/webserver_config.py
@@ -202,7 +200,7 @@ RUN echo "--- System components ---" && \
     ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
     ls ${SPARK_HOME}/jars/trino-jdbc-*.jar && echo "✅ Trino JDBC JAR present" && \
     /opt/mlops-venv/bin/python -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar'),('Trino-JDBC','trino-jdbc-*.jar')]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && echo "✅ JARs loadable in venv pyspark" && \
-    python -c "import authlib, oauthlib; from flask_appbuilder.security.manager import AUTH_OAUTH; print(f'✅ OAuth ready on Airflow py3.12 (Authlib {authlib.__version__}, oauthlib {oauthlib.__version__})')" && \
+    python -c "import authlib; from flask_appbuilder.security.manager import AUTH_OAUTH; from airflow.providers.fab.auth_manager.fab_auth_manager import FabAuthManager; print(f'✅ OAuth ready on Airflow py3.12 (FAB auth manager + Authlib {authlib.__version__})')" && \
     (sqlplus -V 2>/dev/null && echo "✅ SQL*Plus: Available" || echo "⚠️  SQL*Plus: Not installed (optional)") && \
     echo "✅ All system components verified — safe to push to Harbor"
 
