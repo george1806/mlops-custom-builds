@@ -42,23 +42,10 @@ tc  = trino.dbapi.connect(host="trino", port=8080, user="me", catalog="hive")
 
 ## Preloaded Spark connectors (JARs)
 
-Five connector JARs are baked in — on the Spark classpath **and** inside PySpark's own jars dir —
-so a `SparkSession` works with **no** `--jars`, `--packages`, or `spark.jars.packages`.
-
-| Connector | Version | JAR file | Enables | Key class |
-| --- | --- | --- | --- | --- |
-| Apache Iceberg | 1.10.1 | `iceberg-spark-runtime-3.5_2.12-1.10.1.jar` | Iceberg tables — ACID, time-travel, schema evolution | `org.apache.iceberg.spark.SparkCatalog` |
-| Hadoop AWS (S3A) | 3.3.4 | `hadoop-aws-3.3.4.jar` | read/write `s3a://` paths | `org.apache.hadoop.fs.s3a.S3AFileSystem` |
-| AWS Java SDK bundle | 1.12.262 | `aws-java-sdk-bundle-1.12.262.jar` | AWS SDK that S3A depends on | `com.amazonaws.services.s3.AmazonS3` |
-| GraphFrames | 0.8.4-spark3.5-s_2.12 | `graphframes-0.8.4-spark3.5-s_2.12.jar` | DataFrame graph processing (pairs with the `graphframes-py` package) | `org.graphframes.GraphFrame` |
-| Trino JDBC | 474 | `trino-jdbc-474.jar` | Spark ↔ Trino over JDBC | `io.trino.jdbc.TrinoDriver` |
-
-**Locations** (both kept in sync):
-- `/opt/spark/jars/` — used by `spark-submit` / cluster Spark.
-- PySpark's own jars dir — used by an in-process `SparkSession`. Find it with:
-  ```bash
-  python -c "import pyspark, os; print(os.path.dirname(pyspark.__file__) + '/jars')"
-  ```
+Five connector JARs (Iceberg, Hadoop S3A, AWS SDK, GraphFrames, Trino JDBC) are baked in — on the
+Spark classpath **and** in PySpark's jars dir — so a `SparkSession` needs **no** `--jars`,
+`--packages`, or `spark.jars.packages`. Full list (versions, filenames, key classes, locations) →
+`packaged-versions.md`.
 
 ## Notes
 
