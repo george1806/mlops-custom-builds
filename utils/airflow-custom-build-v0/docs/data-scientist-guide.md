@@ -183,6 +183,38 @@ Need a package that isn't there? It must be added on the **Jupyter** side first 
 
 ---
 
+## Preloaded Spark connectors (JARs)
+
+Five connector JARs are baked into the image — on the Spark classpath **and** inside PySpark's own
+jars dir — so both an in-process `SparkSession` and `spark-submit` work with **no** `--jars`,
+`--packages`, or `spark.jars.packages`.
+
+| Connector | Version | JAR file | Enables | Key class |
+| --- | --- | --- | --- | --- |
+| Apache Iceberg | 1.10.1 | `iceberg-spark-runtime-3.5_2.12-1.10.1.jar` | Iceberg tables — ACID, time-travel, schema evolution | `org.apache.iceberg.spark.SparkCatalog` |
+| Hadoop AWS (S3A) | 3.3.4 | `hadoop-aws-3.3.4.jar` | read/write `s3a://` paths | `org.apache.hadoop.fs.s3a.S3AFileSystem` |
+| AWS Java SDK bundle | 1.12.262 | `aws-java-sdk-bundle-1.12.262.jar` | AWS SDK that S3A depends on | `com.amazonaws.services.s3.AmazonS3` |
+| GraphFrames | 0.8.4-spark3.5-s_2.12 | `graphframes-0.8.4-spark3.5-s_2.12.jar` | DataFrame graph processing (pairs with the `graphframes-py` package) | `org.graphframes.GraphFrame` |
+| Trino JDBC | 474 | `trino-jdbc-474.jar` | Spark ↔ Trino over JDBC | `io.trino.jdbc.TrinoDriver` |
+
+**Locations** (both kept in sync):
+- `/opt/spark/jars/` — used by `spark-submit` / cluster Spark.
+- PySpark's own jars dir — used by an in-process `SparkSession`. Find it with:
+  ```bash
+  $MLOPS_PYTHON -c "import pyspark, os; print(os.path.dirname(pyspark.__file__) + '/jars')"
+  ```
+
+```python
+spark.read.format("iceberg").load("db.table")     # Iceberg (catalog conf still set by you)
+spark.read.parquet("s3a://bucket/path")            # S3A
+(spark.read.format("jdbc")                          # Trino over JDBC
+   .option("url", "jdbc:trino://trino:8080/hive")
+   .option("driver", "io.trino.jdbc.TrinoDriver")
+   .option("dbtable", "schema.t").load())
+```
+
+---
+
 ## Logging in (Keycloak)
 
 The UI authenticates against **Keycloak** (OIDC) via the FAB auth manager. You don't configure
