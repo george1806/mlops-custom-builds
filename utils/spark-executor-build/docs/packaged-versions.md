@@ -37,15 +37,31 @@ deliberate **subset** of Jupyter's (compute libs only — no notebook/viz/DB too
 | PySpark | 3.5.8 | Spark Python API — pip-installed, must match Spark + the driver |
 | h2o | 3.46.0.6 | H2O ML platform (AutoML) |
 | h2o-pysparkling-3.5 | 3.46.0.6.post1 | H2O ↔ Spark integration (Sparkling Water) |
-| Iceberg JAR | 1.10.1 (spark3.5_2.12) | Table format for Spark — ACID, time travel |
-| hadoop-aws JAR | 3.3.4 | S3A filesystem connector for Spark |
-| aws-java-sdk-bundle JAR | 1.12.262 | AWS SDK backing hadoop-aws (S3) |
-| GraphFrames JAR | 0.8.4-spark3.5-s_2.12 | Graph processing on Spark (JVM side) |
-| Trino JDBC JAR | 474 | Spark ↔ Trino JDBC connectivity |
 | setuptools | 59.8.0 | Build backend (pinned for pyspark sdist build) |
 | Java | OpenJDK 17 | JVM for Spark + h2o (from base) |
 
-> `pyspark`, `h2o`, `h2o-pysparkling` are installed via `--build-arg`. The JARs are downloaded at
-> build time; Spark itself comes from the base image. Versions come from `utils/.env.local`, shared
-> with Jupyter and Airflow so the driver and executor run the **same Python (3.11) and same pins** —
-> required for cloudpickle / pandas-UDF compatibility.
+> `pyspark`, `h2o`, `h2o-pysparkling` are installed via `--build-arg`; Spark itself comes from the
+> base image. Versions come from `utils/.env.local`, shared with Jupyter and Airflow so the driver
+> and executor run the **same Python (3.11) and same pins** — required for cloudpickle / pandas-UDF
+> compatibility.
+
+## Spark connector JARs
+
+Five connector JARs are added to the image — on the Spark classpath **and** mirrored into PySpark's
+own jars dir — so `spark-submit` and an in-process `SparkSession` both work with no `--jars` /
+`--packages`. Versions come from `utils/.env.local` (identical to the Jupyter driver).
+
+| Connector | Version | JAR file | Enables | Key class |
+| --- | --- | --- | --- | --- |
+| Apache Iceberg | 1.10.1 | `iceberg-spark-runtime-3.5_2.12-1.10.1.jar` | Iceberg tables — ACID, time-travel, schema evolution | `org.apache.iceberg.spark.SparkCatalog` |
+| Hadoop AWS (S3A) | 3.3.4 | `hadoop-aws-3.3.4.jar` | read/write `s3a://` paths | `org.apache.hadoop.fs.s3a.S3AFileSystem` |
+| AWS Java SDK bundle | 1.12.262 | `aws-java-sdk-bundle-1.12.262.jar` | AWS SDK that S3A depends on | `com.amazonaws.services.s3.AmazonS3` |
+| GraphFrames | 0.8.4-spark3.5-s_2.12 | `graphframes-0.8.4-spark3.5-s_2.12.jar` | DataFrame graph processing (pairs with `graphframes-py`) | `org.graphframes.GraphFrame` |
+| Trino JDBC | 474 | `trino-jdbc-474.jar` | Spark ↔ Trino over JDBC | `io.trino.jdbc.TrinoDriver` |
+
+**Locations** (both kept in sync):
+- `/opt/spark/jars/` — used by `spark-submit`.
+- PySpark's own jars dir — used by an in-process `SparkSession`. Find it with:
+  ```bash
+  python3.11 -c "import pyspark, os; print(os.path.dirname(pyspark.__file__) + '/jars')"
+  ```
