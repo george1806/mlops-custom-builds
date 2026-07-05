@@ -114,7 +114,7 @@ Typical wall-clock: ~50–75 s.
 | PySpark                   | 3.5.8 pip package (exact match with the Spark binary).                                                                               |
 | Iceberg JAR               | `iceberg-spark-runtime-3.5_2.12-1.10.1.jar` in `$SPARK_HOME/jars/`.                                                                  |
 | hadoop-aws + aws-sdk JARs | 3.3.4 + 1.12.262 (versions hard-pinned by `hadoop-aws-3.3.4.pom`).                                                                   |
-| GraphFrames JAR           | `graphframes-0.8.4-spark3.5-s_2.12.jar`.                                                                                             |
+| GraphFrames JARs          | `graphframes-spark3_2.12-0.12.1.jar` + `graphframes-graphx-spark3_2.12-0.12.1.jar` (Maven Central, `io.graphframes`). datasketches not bundled — only its Spark-4.1 approx-triangle path uses it; Spark's own datasketches stays. |
 | **Trino JDBC JAR**        | `trino-jdbc-474.jar` — Spark↔Trino JDBC connectivity. Driver class `io.trino.jdbc.TrinoDriver`. Must match the Trino server version. |
 | Oracle Instant Client     | 21.21 + SQL\*Plus, with `LD_LIBRARY_PATH` and `ldconfig` wired up.                                                                   |
 | H2O + PySparkling         | 3.46.0.6 + 3.46.0.6.post1 (pysparkling pins H2O exactly).                                                                            |

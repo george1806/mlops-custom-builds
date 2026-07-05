@@ -34,4 +34,4 @@ statsmodels==0.14.4
 prophet==1.1.6
 
 networkx==3.4.2
-graphframes-py==0.11.0
+graphframes-py==0.12.1

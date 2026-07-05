@@ -91,16 +91,20 @@ RUN wget --timeout=60 --tries=3 \
     echo "Trino JDBC ${TRINO_JDBC_VERSION} JAR installed in ${SPARK_HOME}/jars/"
 
 # GraphFrames — graph processing on Spark.
-# Hosted on spark-packages.org (not Maven Central). Version encodes Spark compat + Scala variant.
-# Full artifact name: graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar
+# Published on Maven Central under io.graphframes (moved off spark-packages.org after 0.8.x).
+# Artifact id: graphframes-spark${GRAPHFRAMES_SPARK_COMPAT}_${GRAPHFRAMES_SCALA_VERSION} (COMPAT = Spark major).
+# 0.12.x splits graphx into its own module JAR, so both are downloaded. Its only other dep,
+# datasketches, is used solely by approximate triangle-count (Spark 4.1+, inactive on 3.5.x), so we
+# rely on the datasketches already bundled in the Spark distro and add none (avoids a version clash).
 ARG GRAPHFRAMES_VERSION
 ARG GRAPHFRAMES_SPARK_COMPAT
 ARG GRAPHFRAMES_SCALA_VERSION
-RUN GRAPHFRAMES_JAR="graphframes-${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}.jar" && \
-    wget --timeout=60 --tries=3 \
-    "https://repos.spark-packages.org/graphframes/graphframes/${GRAPHFRAMES_VERSION}-spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION}/${GRAPHFRAMES_JAR}" \
-    -O "${SPARK_HOME}/jars/${GRAPHFRAMES_JAR}" && \
-    echo "GraphFrames ${GRAPHFRAMES_VERSION} JAR installed in ${SPARK_HOME}/jars/"
+RUN MAVEN="https://repo1.maven.org/maven2" && \
+    GF="graphframes-spark${GRAPHFRAMES_SPARK_COMPAT}_${GRAPHFRAMES_SCALA_VERSION}" && \
+    GFX="graphframes-graphx-spark${GRAPHFRAMES_SPARK_COMPAT}_${GRAPHFRAMES_SCALA_VERSION}" && \
+    wget --timeout=60 --tries=3 "${MAVEN}/io/graphframes/${GF}/${GRAPHFRAMES_VERSION}/${GF}-${GRAPHFRAMES_VERSION}.jar"   -O "${SPARK_HOME}/jars/${GF}-${GRAPHFRAMES_VERSION}.jar" && \
+    wget --timeout=60 --tries=3 "${MAVEN}/io/graphframes/${GFX}/${GRAPHFRAMES_VERSION}/${GFX}-${GRAPHFRAMES_VERSION}.jar" -O "${SPARK_HOME}/jars/${GFX}-${GRAPHFRAMES_VERSION}.jar" && \
+    echo "GraphFrames ${GRAPHFRAMES_VERSION} (+ graphx module) JARs installed in ${SPARK_HOME}/jars/"
 
 # Install Oracle Instant Client and SQL*Plus for cx_Oracle and oracledb
 # Downloads during build (internet required) - final image contains everything for air-gapped use
@@ -211,9 +215,8 @@ RUN PYSPARK_JARS=$(python -c "import pyspark, os; print(os.path.join(os.path.dir
     AWS_SDK_JAR=$(ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar) && \
     cp "${AWS_SDK_JAR}" "${PYSPARK_JARS}/" && \
     echo "aws-java-sdk-bundle JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${AWS_SDK_JAR})" && \
-    GRAPHFRAMES_JAR=$(ls ${SPARK_HOME}/jars/graphframes-*.jar) && \
-    cp "${GRAPHFRAMES_JAR}" "${PYSPARK_JARS}/" && \
-    echo "GraphFrames JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${GRAPHFRAMES_JAR})" && \
+    cp ${SPARK_HOME}/jars/graphframes-*.jar "${PYSPARK_JARS}/" && \
+    echo "GraphFrames JARs copied to pyspark pip jars: $(ls ${SPARK_HOME}/jars/graphframes-*.jar | xargs -n1 basename | tr '\n' ' ')" && \
     TRINO_JDBC_JAR=$(ls ${SPARK_HOME}/jars/trino-jdbc-*.jar) && \
     cp "${TRINO_JDBC_JAR}" "${PYSPARK_JARS}/" && \
     echo "Trino JDBC JAR copied to pyspark pip jars: ${PYSPARK_JARS}/$(basename ${TRINO_JDBC_JAR})"
@@ -237,7 +240,7 @@ RUN echo "--- System components ---" && \
     ls ${SPARK_HOME}/jars/iceberg-spark-runtime-*.jar && echo "✅ Iceberg JAR present" && \
     ls ${SPARK_HOME}/jars/hadoop-aws-*.jar && echo "✅ hadoop-aws JAR present" && \
     ls ${SPARK_HOME}/jars/aws-java-sdk-bundle-*.jar && echo "✅ aws-java-sdk-bundle JAR present" && \
-    ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JAR present" && \
+    ls ${SPARK_HOME}/jars/graphframes-*.jar && echo "✅ GraphFrames JARs present" && \
     ls ${SPARK_HOME}/jars/trino-jdbc-*.jar && echo "✅ Trino JDBC JAR present" && \
     python -c "import pyspark,os,glob,sys; jars=os.path.join(os.path.dirname(pyspark.__file__),'jars'); pats=[('Iceberg','iceberg-spark-runtime-*.jar'),('hadoop-aws','hadoop-aws-*.jar'),('aws-java-sdk-bundle','aws-java-sdk-bundle-*.jar'),('GraphFrames','graphframes-*.jar'),('Trino-JDBC','trino-jdbc-*.jar')]; [print(('ok ' if glob.glob(os.path.join(jars,p)) else 'MISSING ')+n+(' -> '+glob.glob(os.path.join(jars,p))[0] if glob.glob(os.path.join(jars,p)) else '')) for n,p in pats]; sys.exit(0 if all(glob.glob(os.path.join(jars,p)) for _,p in pats) else 1)" && \
     (sqlplus -V 2>/dev/null && echo "✅ SQL*Plus: Available" || echo "⚠️  SQL*Plus: Not installed (optional)") && \

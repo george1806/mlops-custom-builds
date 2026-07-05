@@ -103,9 +103,9 @@ prophet==1.1.6
 # networkx: pure Python graph analysis — no numpy/pandas constraints, safe with all PySpark pins.
 # graphframes-py: Python API for the GraphFrames JAR (installed into $SPARK_HOME/jars/).
 #   pip package name is graphframes-py; import name is graphframes.
-#   JAR version (0.8.4-spark3.5-s_2.12) and PyPI version are independently versioned by design.
+#   From 0.12.x the JAR (io.graphframes:graphframes-spark3_2.12) and this PyPI pin track the same release.
 networkx==3.6.1
-graphframes-py==0.11.0
+graphframes-py==0.12.1
 
 # NLP (Optional - large packages)
 # transformers==4.41.0

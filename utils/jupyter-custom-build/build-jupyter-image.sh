@@ -188,7 +188,7 @@ display_configuration() {
     print_info "Iceberg"               "${ICEBERG_VERSION} (spark-${ICEBERG_SPARK_COMPAT}_${ICEBERG_SCALA_VERSION})"
     print_info "hadoop-aws"            "${HADOOP_AWS_VERSION}"
     print_info "aws-java-sdk-bundle"   "${AWS_SDK_BUNDLE_VERSION}"
-    print_info "GraphFrames"           "${GRAPHFRAMES_VERSION} (spark${GRAPHFRAMES_SPARK_COMPAT}-s_${GRAPHFRAMES_SCALA_VERSION})"
+    print_info "GraphFrames"           "${GRAPHFRAMES_VERSION} (io.graphframes:graphframes-spark${GRAPHFRAMES_SPARK_COMPAT}_${GRAPHFRAMES_SCALA_VERSION} + graphx)"
     print_info "Trino JDBC"            "${TRINO_JDBC_VERSION}"
     print_info "h2o"                   "$H2O_VERSION"
     print_info "h2o-pysparkling"       "h2o-pysparkling-${H2O_PYSPARKLING_SPARK_COMPAT}==${H2O_PYSPARKLING_VERSION}"

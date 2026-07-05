@@ -41,7 +41,7 @@ Dockerfile.
 | **Apache Iceberg**        | 1.10.1              | JAR: `iceberg-spark-runtime-3.5_2.12`. Scala 2.12 — required for Spark 3.5.x.             |
 | **hadoop-aws**            | 3.3.4               | S3A connector. Version must exactly match Spark's bundled Hadoop (3.3.4 for Spark 3.5.8). |
 | **aws-java-sdk-bundle**   | 1.12.262            | AWS SDK. Hard dep of hadoop-aws 3.3.4 — version locked to its POM declaration.            |
-| **GraphFrames**           | 0.8.4               | Graph processing. JAR: `graphframes-0.8.4-spark3.5-s_2.12`. Hosted on spark-packages.org. |
+| **GraphFrames**           | 0.12.1              | Graph processing. JARs: `graphframes-spark3_2.12-0.12.1` + `graphframes-graphx-spark3_2.12-0.12.1` (Maven Central, `io.graphframes`). datasketches not added (Spark-4.1-only approx path); Spark's bundled datasketches kept. |
 | **H2O**                   | 3.46.0.6            | Standalone AutoML. Version is locked by PySparkling (see below).                          |
 | **H2O PySparkling**       | 3.46.0.6.post1      | Package: `h2o-pysparkling-3.5`. Must align with Spark major.minor.                        |
 | **Oracle Instant Client** | 21c (21.21)         | Provides `libclntsh.so` for both `cx-Oracle` and `oracledb`.                              |
@@ -51,7 +51,7 @@ Dockerfile.
 
 - **hadoop-aws ↔ Hadoop bundle:** `hadoop-aws` version must exactly match the Hadoop version bundled with Spark. Spark 3.5.8 bundles Hadoop 3.3.4. Using any other `hadoop-aws` version causes `NoSuchMethodError` or class conflicts at runtime.
 - **hadoop-aws ↔ aws-java-sdk-bundle:** `hadoop-aws-3.3.4` declares a hard Maven dependency on exactly `aws-java-sdk-bundle-1.12.262`. Any other SDK bundle version will fail at class loading with `ClassNotFoundException` on `com.amazonaws.*` classes.
-- **GraphFrames ↔ Spark + Scala:** The GraphFrames artifact name encodes both Spark major.minor and Scala version. If Spark is upgraded, `GRAPHFRAMES_SPARK_COMPAT` and `GRAPHFRAMES_SCALA_VERSION` must be updated, and a matching artifact must exist on spark-packages.org.
+- **GraphFrames ↔ Spark + Scala:** From 0.9+ GraphFrames is on Maven Central under `io.graphframes`, artifact `graphframes-spark${GRAPHFRAMES_SPARK_COMPAT}_${GRAPHFRAMES_SCALA_VERSION}` (COMPAT is the Spark major, `3`). 0.12.x splits graphx into its own module JAR, so both are installed. Its datasketches dep is only used by approximate triangle-count (Spark 4.1+), which is inactive on Spark 3.5.x — so no datasketches JAR is added and Spark's own bundled datasketches (`3.3.0`/`2.1.0`) is left untouched. On a Spark major upgrade (e.g. to 4.x), switch to the `spark4` artifact family and revisit whether datasketches must be aligned.
 
 - **PySparkling ↔ H2O:** `h2o-pysparkling-3.5==3.46.0.6.post1` declares a hard pip
   dependency on exactly `h2o==3.46.0.6`. Setting `H2O_VERSION` to any other value causes
@@ -179,7 +179,7 @@ Everything in Minimal **plus**:
 | Package          | Version | Notes                                                                                                                                         |
 | ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `networkx`       | 3.6.1   | Pure Python graph analysis. No numpy/pandas constraints — safe with all PySpark pins.                                                         |
-| `graphframes-py` | 0.11.0  | Python API for the GraphFrames JAR. pip name: `graphframes-py`; import name: `graphframes`. JAR and PyPI versions are independently numbered. |
+| `graphframes-py` | 0.12.1  | Python API for the GraphFrames JAR. pip name: `graphframes-py`; import name: `graphframes`. From 0.12.x the JAR and PyPI pin track the same release. |
 
 **Infrastructure**
 
@@ -338,8 +338,8 @@ cd utils/jupyter-custom-build
 | `ICEBERG_SCALA_VERSION`        | Iceberg JAR Scala segment (e.g. `2.12`)                                   |
 | `HADOOP_AWS_VERSION`           | hadoop-aws JAR version — must match Spark's bundled Hadoop exactly        |
 | `AWS_SDK_BUNDLE_VERSION`       | aws-java-sdk-bundle JAR — must match hadoop-aws POM hard dep              |
-| `GRAPHFRAMES_VERSION`          | GraphFrames upstream release version (e.g. `0.8.4`)                       |
-| `GRAPHFRAMES_SPARK_COMPAT`     | GraphFrames Spark compat segment — must match `SPARK_VERSION` major.minor |
+| `GRAPHFRAMES_VERSION`          | GraphFrames upstream release version (e.g. `0.12.1`)                      |
+| `GRAPHFRAMES_SPARK_COMPAT`     | GraphFrames artifact Spark major segment (`3`)                            |
 | `GRAPHFRAMES_SCALA_VERSION`    | GraphFrames Scala segment — must match `ICEBERG_SCALA_VERSION`            |
 | `H2O_VERSION`                  | `pip install h2o==`                                                       |
 | `H2O_PYSPARKLING_SPARK_COMPAT` | PySparkling package name: `h2o-pysparkling-${COMPAT}`                     |
@@ -418,8 +418,9 @@ g = GraphFrame(vertices, edges)
 g.pageRank(resetProbability=0.15, maxIter=10).vertices.show()
 ```
 
-> The GraphFrames JAR (`graphframes-0.8.4-spark3.5-s_2.12.jar`) is pre-loaded in both
-> `$SPARK_HOME/jars/` and the pyspark pip jars directory, so no `--packages` flag is needed.
+> The GraphFrames JARs (`graphframes-spark3_2.12-0.12.1.jar` + its graphx module JAR) are
+> pre-loaded in both `$SPARK_HOME/jars/` and the pyspark pip jars directory, so no `--packages`
+> flag is needed.
 
 ### Connecting to Oracle
 

@@ -27,7 +27,7 @@ deliberate **subset** of Jupyter's (compute libs only — no notebook/viz/DB too
 | minio | 7.2.20 | S3 / MinIO object-storage client |
 | statsmodels | 0.14.4 | Statistical models / time series |
 | networkx | 3.4.2 | Graph analysis (pure Python) — *lags Jupyter's 3.6.1; reconcile if it matters* |
-| graphframes-py | 0.11.0 | Python API for the GraphFrames Spark JAR (import name `graphframes`) |
+| graphframes-py | 0.12.1 | Python API for the GraphFrames Spark JAR (import name `graphframes`) |
 
 ## System / version-linked components (build-args from `utils/.env.local`)
 
@@ -56,7 +56,7 @@ own jars dir — so `spark-submit` and an in-process `SparkSession` both work wi
 | Apache Iceberg | 1.10.1 | `iceberg-spark-runtime-3.5_2.12-1.10.1.jar` | Iceberg tables — ACID, time-travel, schema evolution | `org.apache.iceberg.spark.SparkCatalog` |
 | Hadoop AWS (S3A) | 3.3.4 | `hadoop-aws-3.3.4.jar` | read/write `s3a://` paths | `org.apache.hadoop.fs.s3a.S3AFileSystem` |
 | AWS Java SDK bundle | 1.12.262 | `aws-java-sdk-bundle-1.12.262.jar` | AWS SDK that S3A depends on | `com.amazonaws.services.s3.AmazonS3` |
-| GraphFrames | 0.8.4-spark3.5-s_2.12 | `graphframes-0.8.4-spark3.5-s_2.12.jar` | DataFrame graph processing (pairs with `graphframes-py`) | `org.graphframes.GraphFrame` |
+| GraphFrames | 0.12.1 (spark3_2.12) | `graphframes-spark3_2.12-0.12.1.jar` + `graphframes-graphx-spark3_2.12-0.12.1.jar` | DataFrame graph processing (pairs with `graphframes-py`) | `org.graphframes.GraphFrame` |
 | Trino JDBC | 474 | `trino-jdbc-474.jar` | Spark ↔ Trino over JDBC | `io.trino.jdbc.TrinoDriver` |
 
 **Locations** (both kept in sync):
